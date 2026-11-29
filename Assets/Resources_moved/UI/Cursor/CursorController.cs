@@ -1,12 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using Assets.Resources_moved.Common.ContainerComponents;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
 
 namespace Assets.Resources_moved.UI.Cursor
 {
     public enum CursorType { None, Attack }
+    public enum ClickType { ShortLmb, ShortRmb, LongLmb, LongRmb, ShortWheel, LongWheel }
+    public enum MouseButton { None, Left, Right, Middle }
 
     [Serializable]
     public class CursorTypeTexture
@@ -36,14 +39,30 @@ namespace Assets.Resources_moved.UI.Cursor
         private List<CursorFollowingObject> _followingObjects = new List<CursorFollowingObject>();
         private Dictionary<float, Vector2> _followingObjectsPositions = new Dictionary<float, Vector2>();
 
+        private class CursorClickController
+        {
+            private const float _releaseDelay= 0.05f;
+            private const float _longClickDelay = 0.4f;
+            public ClickType type;
+            public StopWatch clickWatch;
+            public StopWatch releaseWatch;
+
+            public CursorClickController(float currentTime)
+            {
+                clickWatch = new StopWatch(currentTime, _releaseDelay);
+                releaseWatch = new StopWatch(currentTime, _longClickDelay);
+            }
+        }
+        private CursorClickController _cursorClickController;
+        public ClickType CurrentClickType => _cursorClickController.type;
+
         private struct CursorSnapshot
         {
             public float time;
             public Vector2 position;
         }
-
         private Queue<CursorSnapshot> _cursorHistory = new Queue<CursorSnapshot>();
-        private const float MaxHistoryDuration = 5f;
+        private const float _maxHistoryDuration = 5f;
 
 
         private InventoryItemData _carriedInvItemData;
@@ -54,14 +73,16 @@ namespace Assets.Resources_moved.UI.Cursor
             set
             {
                 _carriedInvItemData = value;
-                if (_carriedInvItemData == null)
+                if (_carriedInvItemData != null && _carriedInvItemData.General != null && _carriedInvItemData.General.icon != null)
                 {
                     var texture = (Texture2D)_carriedInvItemData.General.icon;
                     var offset = new Vector2(texture.width / 2, texture.height / 2);
                     SetCursorTexture(new CursorTypeTexture(texture, offset));
                 }
-                else SetCursorTexture(null);
-                
+                else
+                {
+                    SetCursorTexture(null);
+                }
             }
         }
 
@@ -70,6 +91,7 @@ namespace Assets.Resources_moved.UI.Cursor
         protected override void Awake()
         {
             base.Awake();
+            _cursorClickController = new CursorClickController(Time.time);
             _followingObjects = new List<CursorFollowingObject>();
             _followingObjectsPositions = new Dictionary<float, Vector2>();
         }
@@ -79,12 +101,14 @@ namespace Assets.Resources_moved.UI.Cursor
             SetCursorByType(CursorType.None);
         }
 
-        private void Update()
+        #region Update
+
+        private void UpdateCursorFollow()
         {
             Vector2 currentMousePos = Input.mousePosition;
             _cursorHistory.Enqueue(new CursorSnapshot { time = Time.time, position = currentMousePos });
 
-            float oldestAllowedTime = Time.time - MaxHistoryDuration;
+            float oldestAllowedTime = Time.time - _maxHistoryDuration;
             while (_cursorHistory.Count > 0 && _cursorHistory.Peek().time < oldestAllowedTime) _cursorHistory.Dequeue();
 
             foreach (var obj in _followingObjects)
@@ -107,6 +131,58 @@ namespace Assets.Resources_moved.UI.Cursor
             }
         }
 
+        #region Mouse buttons
+
+        private MouseButton GetInputType()
+        {
+            if (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0))
+                return MouseButton.Left;
+            if (Input.GetMouseButton(1) || Input.GetMouseButtonDown(1))
+                return MouseButton.Right;
+            if (Input.GetMouseButton(2) || Input.GetMouseButtonDown(2))
+                return MouseButton.Middle;
+            return MouseButton.None;
+        }
+
+        private ClickType DetermineClickType(MouseButton buttonEvent)
+        {
+            bool isLongClick = !_cursorClickController.clickWatch.IsTick();
+
+            switch (buttonEvent)
+            {
+                case MouseButton.Left:
+                    return isLongClick ? ClickType.LongLmb : ClickType.ShortLmb;
+                case MouseButton.Right:
+                    return isLongClick ? ClickType.LongRmb : ClickType.ShortRmb;
+                case MouseButton.Middle:
+                    return isLongClick ? ClickType.LongWheel : ClickType.ShortWheel;
+                default:
+                    return ClickType.ShortLmb;
+            }
+        }
+
+        private void UpdateClickType()
+        {
+            var lastClickType = _cursorClickController.type;
+            var buttonEvent = GetInputType();
+
+            if (buttonEvent == MouseButton.None) return;
+            _cursorClickController.type = DetermineClickType(buttonEvent);
+            if (lastClickType != _cursorClickController.type)
+                _cursorClickController.clickWatch.RefreshTime(Time.time);
+            _cursorClickController.clickWatch.UpdateTime(Time.time);
+        }
+
+        #endregion
+
+        private void Update()
+        {
+            UpdateCursorFollow();
+            UpdateClickType();
+        }
+
+        #endregion
+
         #endregion
 
         #region API
@@ -115,7 +191,7 @@ namespace Assets.Resources_moved.UI.Cursor
 
         public void SetCursorByType(CursorType type) => SetCursorTexture(_CursorTextures?.FirstOrDefault(x => x.type == type));
 
-        protected void SetCursorTexture(CursorTypeTexture typeTexture) 
+        protected void SetCursorTexture(CursorTypeTexture typeTexture)
         {
             if (typeTexture != null) UnityEngine.Cursor.SetCursor(typeTexture.texture, typeTexture.offset, CursorMode.Auto);
             else UnityEngine.Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);

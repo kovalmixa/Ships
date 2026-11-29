@@ -20,7 +20,7 @@ public class InventorySlotUI : SlotUI
 
     #region Setup
 
-    public InventorySlotUI(VisualElement root, Action<SlotUI> onClick, Vector2 gridPosition) : base(root, onClick) 
+    public InventorySlotUI(VisualElement root, Action<SlotUI, ClickType> onClick, Vector2 gridPosition) : base(root, onClick) 
     {
         GridPosition = gridPosition;
     }
@@ -48,7 +48,7 @@ public class InventorySlotUI : SlotUI
     protected override void OnDownEvent()
     {
         SetColorWithSubs(pointerEventColors[EventType.Down]);
-        onClick?.Invoke(this);
+        onClick?.Invoke(this, CursorController.Instance.CurrentClickType);
     }
 
     protected override void OnPointerUpEvent()
@@ -109,11 +109,6 @@ public class InventorySlotUI : SlotUI
     {
         if (data == null) ClearSlot();
         else Debug.LogWarning("Inventory slots are filled via Inventory.TryAddInventoryItem");
-    }
-
-    public override bool CompareItem(IInventorySlotData other)
-    {
-        return base.CompareItem(other) && ItemData.mods == other.Mods;
     }
 
     #endregion

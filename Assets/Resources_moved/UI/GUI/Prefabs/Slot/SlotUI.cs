@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Assets.Global.FileGlobal;
 using Assets.Global.Math;
+using Assets.Resources_moved.UI.Cursor;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -26,7 +27,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         protected SlotItemData slotItemData = null;
         protected Dictionary<EventType, Color> pointerEventColors = new();
         protected SlotItemUI slotItemUI;
-        protected Action<SlotUI> onClick;
+        protected Action<SlotUI, ClickType> onClick;
 
         public readonly VisualElement Root;
         public SlotItemData SlotItemData => slotItemData;
@@ -35,7 +36,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         #region Setup
 
-        public SlotUI(VisualElement root, Action<SlotUI> onClick)
+        public SlotUI(VisualElement root, Action<SlotUI, ClickType> onClick)
         {
             Root = root;
             this.onClick = onClick;
@@ -83,7 +84,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         protected virtual void OnDownEvent()
         {
             SetBackgroundColor(pointerEventColors[EventType.Down]);
-            onClick?.Invoke(this);
+            onClick?.Invoke(this, CursorController.Instance.CurrentClickType);
         }
         protected virtual void OnPointerUpEvent() => SetBackgroundColor(pointerEventColors[EventType.Up]);
 
@@ -116,11 +117,6 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         {
             if (slotItemUI == null) return;
             slotItemUI = null;
-        }
-
-        public virtual bool CompareItem(IInventorySlotData other)
-        {
-            return slotItemData.general.nameId == other.General.nameId;
         }
 
         #endregion

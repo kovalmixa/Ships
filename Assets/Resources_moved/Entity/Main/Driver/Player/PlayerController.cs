@@ -109,14 +109,14 @@ namespace Entity.Controllers
             if (_isInputBlocked) return;
             foreach (var entry in _keyBinds)
             {
-                bool isPressed = entry.Key == KeyCode.Mouse0 ? Input.GetMouseButton(0)
-                    : entry.Key == KeyCode.Mouse1 ? Input.GetMouseButton(1)
-                    : Input.GetKey(entry.Key);
-                bool isMousePressed = entry.Key == KeyCode.Mouse0 || entry.Key == KeyCode.Mouse1;
-
-                if (isPressed)
+                bool isMouseEntry = entry.Key == KeyCode.Mouse0 || entry.Key == KeyCode.Mouse1;
+                if (isMouseEntry)
                 {
-                    if (isMousePressed && WindowHandler.Instance.IsOverUI) continue;
+                    bool isPressed = entry.Key == KeyCode.Mouse0 ? Input.GetMouseButton(0)
+                        : entry.Key == KeyCode.Mouse1 ? Input.GetMouseButton(1)
+                        : Input.GetKey(entry.Key);
+                    if (!isPressed) return;
+                    if (WindowHandler.Instance.IsOverUI) continue;
                     _entityController.ExecuteAction(entry.Value, targetPos);
                 }
             }

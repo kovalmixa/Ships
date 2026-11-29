@@ -28,6 +28,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         protected Dictionary<Vector2, InventorySlotUI> slots = new();
 
+        
         #region Setup
 
         public async UniTask SetupAsync(VisualElement root)
@@ -104,25 +105,40 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             Debug.Log($"Styles applied via UniTask! SlotPadding: {_slotPadding.Left}, {_slotPadding.Top}");
         }
 
-        protected virtual void OnClick(SlotUI slot)
+        protected virtual void OnClick(SlotUI targetSlot, ClickType clickType)
         {
             var cursorItem = CursorController.Instance.CarriedInvItem;
             var cursorItemSize = cursorItem.inventoryOptions.SlotSize;
-            var inventorySlot = slot as InventorySlotUI;
-            var targetSlotPosition = inventorySlot.GridPosition;
-            //var cursorSlotPosition = new Vector2() targetSlotIndex - cursorItemSize.x - _gridWidth * cursorItemSize.y;
-            //if (cursorSlotIndex < 0) return;
+            var inventorySlot = targetSlot as InventorySlotUI;
+            var targetSlotPos = inventorySlot.GridPosition;
+            var slotOffset = new Vector2((int)(cursorItemSize.x / 2), (int)(cursorItemSize.y / 2));
+            var cornenSlotPos = targetSlotPos - slotOffset;
 
-            //List<InventoryItemData> itemsInSector = new();
-            //for (int i = 0; i < cursorItemSize.y; i++)
-            //{
-            //    for(int j = 0; j < cursorItemSize.x; j++)
-            //    {
-            //        itemsInSector = slots[i * _gridWidth + j].ItemData;
-            //    }
-            //}
+            if (cornenSlotPos.x < 0) cornenSlotPos.x = 0;
+            if (cornenSlotPos.y < 0) cornenSlotPos.y = 0;
 
+            List<InventorySlotUI> slotsInSector = new();
+            for (int i = 0; i < cursorItemSize.y; i++)
+            {
+                for (int j = 0; j < cursorItemSize.x; j++)
+                {
+                    var tmpSlotIdx = new Vector2(cornenSlotPos.x + j, cornenSlotPos.y + i);
+                    if (slots.TryGetValue(tmpSlotIdx, out var slot) && slot.ItemData != null)
+                        slotsInSector.Add(slot);
+                }
+            }
 
+            InventorySlotUI stackableSlot = null;
+            bool hasForeignItem = false;
+            foreach (var slot in slotsInSector)
+            {
+                var inventoryItem = slot.ItemData;
+                if (inventoryItem != null && inventoryItem.CanStackWith(cursorItem))
+                    stackableSlot = slot;
+                else hasForeignItem = true;
+            }
+            //if (hasForeignItem && stackableSlot == null) return;
+            //stackableSlot.AddQuantity()
             //var slotItem = inventorySlot.ItemData;
             //var hostSlot = inventorySlot.HostSlot ?? inventorySlot;
 
@@ -192,7 +208,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         private bool TryStack(InventorySlotUI host, InventoryItemData data)
         {
-            if (!host.CompareItem(data)) return false;
+            if (!host.ItemData.CanStackWith(data)) return false;
             host.AddQuantity(data.quantity);
             return true;
         }
@@ -256,7 +272,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         {
             foreach (var slot in slots)
             {
-                if (slot.Value.CompareItem(data))
+                if (slot.Value.ItemData.CanStackWith(data))
                 {
                     slot.Value.SetItem(null);
                     return true;

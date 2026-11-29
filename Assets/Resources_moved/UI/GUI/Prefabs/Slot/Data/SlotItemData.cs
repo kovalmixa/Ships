@@ -16,5 +16,11 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
         {
             this.general = general;
         }
+
+        public virtual bool IsSameType(SlotItemData other)
+        {
+            if (other == null) return false;
+            return general.nameId == other.general.nameId;
+        }
     }
 }

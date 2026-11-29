@@ -2,7 +2,6 @@ using Assets.Entity.StatMods;
 using Assets.Resources_moved.Common.ContainerComponents;
 using System;
 using System.Collections.Generic;
-using Unity.Cinemachine;
 
 namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
 {
@@ -10,7 +9,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
     public class InventoryItemData : SlotItemData, IInventorySlotData
     {
         public InventoryOptions inventoryOptions;
-        public List<ModUnit> mods;
+        public List<ModUnit> mods = new List<ModUnit>();
         public int quantity;
 
         InventoryOptions IInventorySlotData.InventoryOptions => inventoryOptions;
@@ -20,10 +19,31 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
 
         public InventoryItemData(InventoryItemData other) : base(other.general)
         {
+            if (other == null) return;
             inventoryOptions = other.inventoryOptions;
             quantity = other.quantity;
-            foreach(var mod in other.mods)
-                mods.Add(new ModUnit(mod));
+            if (other.mods != null)
+            {
+                foreach (var mod in other.mods)
+                    mods.Add(new ModUnit(mod));
+            }
+        }
+
+        public bool CanStackWith(InventoryItemData other)
+        {
+            if (other == null) return false;
+            if (!base.IsSameType(other)) return false;
+            if (!inventoryOptions.Equals(other.inventoryOptions)) return false;
+            if (!AreModsEqual(this.mods, other.mods)) return false;
+            return true;
+        }
+
+        private bool AreModsEqual(List<ModUnit> listA, List<ModUnit> listB)
+        {
+            if (ReferenceEquals(listA, listB)) return true;
+            if (listA == null || listB == null) return false;
+            if (listA.Count != listB.Count) return false;
+            return listA.Count == listB.Count;
         }
     }
 }
