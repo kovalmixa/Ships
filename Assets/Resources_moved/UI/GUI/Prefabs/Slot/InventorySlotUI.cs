@@ -81,13 +81,6 @@ public class InventorySlotUI : SlotUI
         slotItemUI = host.slotItemUI;
     }
 
-    public void AddQuantity(int amount)
-    {
-        if (ItemData == null) return;
-        ItemData.quantity += amount;
-        slotItemUI.Number = ItemData.quantity;
-    }
-
     public override void ClearSlot()
     {
         if (HostSlot != null) { HostSlot.ClearSlot(); return; }
@@ -107,8 +100,7 @@ public class InventorySlotUI : SlotUI
 
     public override void SetItem(SlotItemData data)
     {
-        if (data == null) ClearSlot();
-        else Debug.LogWarning("Inventory slots are filled via Inventory.TryAddInventoryItem");
+        Debug.LogWarning("Inventory slots are filled via Inventory.TryAddInventoryItem");
     }
 
     #endregion

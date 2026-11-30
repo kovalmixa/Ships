@@ -104,6 +104,7 @@ MonoBehaviour:
     corpseDisappearTime: 0
   _inventoryOptions:
     <SlotSize>k__BackingField: {x: 1, y: 1}
+    <StackSize>k__BackingField: 16
   type: 1
   projectileType: 1
   <SizeType>k__BackingField: 1

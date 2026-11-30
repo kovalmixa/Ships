@@ -89,7 +89,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 _slotsContainer.Add(slotVe);
 
                 var slotElement = slotVe.Q<VisualElement>("SlotRoot") ?? slotVe.Q<VisualElement>();
-                var slot = new InventorySlotUI(slotElement, OnClick, new Vector2(x, y));
+                var slot = new InventorySlotUI(slotElement, OnSlotClick, new Vector2(x, y));
 
                 slots.Add(slot.GridPosition, slot);
             }
@@ -105,7 +105,63 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             Debug.Log($"Styles applied via UniTask! SlotPadding: {_slotPadding.Left}, {_slotPadding.Top}");
         }
 
-        protected virtual void OnClick(SlotUI targetSlot, ClickType clickType)
+        #region OnSlotClick
+
+        protected virtual int GetAddQuantity(InventoryItemData cursorItem, ClickType clickType)
+        {
+            int addQuantity = 0;
+            switch (clickType)
+            {
+                case ClickType.ShortLmb:
+                    {
+                        addQuantity = cursorItem.quantity;
+                        break;
+                    }
+                case ClickType.ShortRmb:
+                    {
+                        addQuantity = 1;
+                        break;
+                    }
+                case ClickType.LongRmb:
+                    {
+                        break;
+                    }
+            }
+            return addQuantity;
+        }
+
+        protected virtual void OnForeignSlotsClick(InventoryItemData cursorItem, IEnumerable<Vector2> foreignItemSlotIds)
+        {
+            bool canPlaceChange = false;
+            Vector2 placeableSlotId = -Vector2.one;
+            var cis = cursorItem.inventoryOptions.SlotSize;
+            foreach (var id in foreignItemSlotIds)
+            {
+                var slot = slots[id];
+                var sis = slot.ItemData.inventoryOptions.SlotSize;
+                if (sis.x >= cis.x && sis.y >= cis.y)
+                {
+                    if (placeableSlotId == -Vector2.one)
+                    {
+                        placeableSlotId = id;
+                        canPlaceChange = true;
+                    }
+                    else canPlaceChange = false;
+                }
+            }
+
+            if (!canPlaceChange)
+            {
+                //reaction on error to place
+                return;
+            }
+
+            var tmpItemData = slots[placeableSlotId].ItemData;
+            TryPlace(placeableSlotId, cursorItem);
+            cursorItem = tmpItemData;
+        }
+
+        protected virtual void OnSlotClick(SlotUI targetSlot, ClickType clickType)
         {
             var cursorItem = CursorController.Instance.CarriedInvItem;
             var cursorItemSize = cursorItem.inventoryOptions.SlotSize;
@@ -117,44 +173,49 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             if (cornenSlotPos.x < 0) cornenSlotPos.x = 0;
             if (cornenSlotPos.y < 0) cornenSlotPos.y = 0;
 
-            List<InventorySlotUI> slotsInSector = new();
+            List<Vector2> slotIdsInSector = new();
             for (int i = 0; i < cursorItemSize.y; i++)
             {
                 for (int j = 0; j < cursorItemSize.x; j++)
                 {
                     var tmpSlotIdx = new Vector2(cornenSlotPos.x + j, cornenSlotPos.y + i);
                     if (slots.TryGetValue(tmpSlotIdx, out var slot) && slot.ItemData != null)
-                        slotsInSector.Add(slot);
+                        slotIdsInSector.Add(tmpSlotIdx);
                 }
             }
 
             InventorySlotUI stackableSlot = null;
-            bool hasForeignItem = false;
-            foreach (var slot in slotsInSector)
+            List<Vector2> foreignItemSlotIds = new();
+            foreach (var id in slotIdsInSector)
             {
+                var slot = slots[id];
                 var inventoryItem = slot.ItemData;
                 if (inventoryItem != null && inventoryItem.CanStackWith(cursorItem))
                     stackableSlot = slot;
-                else hasForeignItem = true;
+                else foreignItemSlotIds.Add(id);
             }
-            //if (hasForeignItem && stackableSlot == null) return;
-            //stackableSlot.AddQuantity()
-            //var slotItem = inventorySlot.ItemData;
-            //var hostSlot = inventorySlot.HostSlot ?? inventorySlot;
 
+            int addQuantity = GetAddQuantity(cursorItem, clickType);
+            if (foreignItemSlotIds.Count() > 0 && stackableSlot == null)
+                if (clickType == ClickType.ShortLmb) OnForeignSlotsClick(cursorItem, foreignItemSlotIds);
+            else if (stackableSlot != null)
+            {
+                var invStackableSlot = stackableSlot as InventorySlotUI;
+                var residualQuantity = invStackableSlot.ItemData.AddQuantityWithResidual(addQuantity);
+                cursorItem.quantity = residualQuantity;
+            }
+            else
+            {
+                var addedItem = new InventoryItemData(cursorItem);
+                addedItem.quantity = addQuantity;
+                if (!TryPlace(targetSlotPos, addedItem)) return;
+                cursorItem.quantity -= addQuantity;
+            }
 
-            //if (slot.CompareItem(cursorItem))
-            //{
-            //    cursorItem.quantity += ItemData.quantity;
-            //    slotItemData = null;
-            //}
-            //else
-            //{
-            //    var tmpData = new InventoryItemData(cursorItem);
-            //    cursorItem = ItemData;
-            //    slotItemData = null;
-            //}
+            if (cursorItem.quantity == 0) cursorItem = null;
         }
+
+        #endregion
 
         public void SetupInventoryItems(Dictionary<Vector2, InventoryItemData> itemsDict)
         {
@@ -191,7 +252,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             if (data == null || !slots.TryGetValue(position, out var slot)) return false;
 
             var host = slot.HostSlot ?? slot;
-            if (!host.IsFree) return TryStack(host, data);
+            if (!host.IsFree) return data.quantity != AddQuantityWithResidual(host, data);
             return TryPlace(position, data);
         }
 
@@ -199,18 +260,26 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         {
             foreach (var pos in slots.Keys)
                 if (slots[pos].IsFree && TryPlace(pos, data)) return true;
+            var amount = data.quantity;
             foreach (var slot in slots.Values)
-                if (!slot.IsSubSlot && !slot.IsFree && TryStack(slot, data)) return true;
+            {
+                if (!slot.IsSubSlot && !slot.IsFree)
+                {
+                    amount -= AddQuantityWithResidual(slot, data);
+                    if (amount <= 0) return true;
+                }
+            }
+
+            //logic for placing item in a world
             return false;
         }
 
         #region Slot item logic
 
-        private bool TryStack(InventorySlotUI host, InventoryItemData data)
+        private int AddQuantityWithResidual(InventorySlotUI host, InventoryItemData data)
         {
-            if (!host.ItemData.CanStackWith(data)) return false;
-            host.AddQuantity(data.quantity);
-            return true;
+            if (!host.ItemData.CanStackWith(data)) return data.quantity;
+            return host.ItemData.AddQuantityWithResidual(data.quantity);
         }
 
         private bool TryPlace(Vector2 start, InventoryItemData data)

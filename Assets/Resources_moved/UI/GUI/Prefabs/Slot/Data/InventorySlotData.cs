@@ -21,6 +21,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
         {
             if (other == null) return;
             inventoryOptions = other.inventoryOptions;
+            inventoryOptions.SetupMaxStackSize();
             quantity = other.quantity;
             if (other.mods != null)
             {
@@ -45,5 +46,12 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
             if (listA.Count != listB.Count) return false;
             return listA.Count == listB.Count;
         }
+
+        public int AddQuantityWithResidual(int amount)
+        {
+            quantity = Math.Min(quantity + amount, inventoryOptions.MaxStackSize);
+            return amount - quantity;
+        }
+
     }
 }
