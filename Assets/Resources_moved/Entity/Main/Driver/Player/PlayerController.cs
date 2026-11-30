@@ -1,5 +1,6 @@
 using Assets.Global.Enums;
 using Assets.Global.SceneHandlers;
+using Assets.Resources_moved.UI.Cursor;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -87,6 +88,7 @@ namespace Entity.Controllers
         {
             float scroll = Input.GetAxis("Mouse ScrollWheel");
             if (Mathf.Abs(scroll) > 0.01f) CameraController.Instance.ZoomTo(scroll);
+            //Better to leve it so, cause I cant properly change Input.GetMouseButtonDown(2)
             CameraController.ManualMove(Input.GetMouseButtonDown(2), Input.GetMouseButton(2));
         }
 
@@ -106,17 +108,17 @@ namespace Entity.Controllers
 
         private void ActionControls(Vector2 targetPos)
         {
+            var cursorController = CursorController.Instance;
             if (_isInputBlocked) return;
             foreach (var entry in _keyBinds)
             {
+                var cct = cursorController.CurrentClickType;
                 bool isMouseEntry = entry.Key == KeyCode.Mouse0 || entry.Key == KeyCode.Mouse1;
-                if (isMouseEntry)
+                bool isPressed = entry.Key == KeyCode.Mouse0 ? cursorController.IsLmbPressed :
+                    entry.Key == KeyCode.Mouse1 ? cursorController.IsRmbPressed : Input.GetKey(entry.Key);
+                if (isPressed)
                 {
-                    bool isPressed = entry.Key == KeyCode.Mouse0 ? Input.GetMouseButton(0)
-                        : entry.Key == KeyCode.Mouse1 ? Input.GetMouseButton(1)
-                        : Input.GetKey(entry.Key);
-                    if (!isPressed) return;
-                    if (WindowHandler.Instance.IsOverUI) continue;
+                    if (isMouseEntry && WindowHandler.Instance.IsOverUI) continue;
                     _entityController.ExecuteAction(entry.Value, targetPos);
                 }
             }

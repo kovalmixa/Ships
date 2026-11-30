@@ -1,14 +1,12 @@
 ﻿using Assets.Common.Interfaces;
 using Assets.Entity.Interfaces;
 using Assets.Entity.StatMods;
-using Assets.Entity;
 using Assets.Scripts.Actions;
 using GameplayActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 namespace Assets.Entity.Controllers
 {

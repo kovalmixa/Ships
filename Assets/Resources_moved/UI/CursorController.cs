@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Assets.Resources_moved.UI.Cursor
 {
     public enum CursorType { None, Attack }
-    public enum ClickType { ShortLmb, ShortRmb, LongLmb, LongRmb, ShortWheel, LongWheel }
+    public enum ClickType { None, ShortLmb, ShortRmb, LongLmb, LongRmb, ShortWheel, LongWheel }
     public enum MouseButton { None, Left, Right, Middle }
 
     [Serializable]
@@ -41,7 +41,7 @@ namespace Assets.Resources_moved.UI.Cursor
 
         private class CursorClickController
         {
-            private const float _releaseDelay= 0.05f;
+            private const float _releaseDelay = 0.05f;
             private const float _longClickDelay = 0.4f;
             public ClickType type;
             public StopWatch clickWatch;
@@ -54,8 +54,11 @@ namespace Assets.Resources_moved.UI.Cursor
             }
         }
         private CursorClickController _cursorClickController;
+        //click type definition is not working while freezing the game
         public ClickType CurrentClickType => _cursorClickController.type;
-
+        public bool IsLmbPressed => CurrentClickType == ClickType.ShortLmb || CurrentClickType == ClickType.LongLmb;
+        public bool IsRmbPressed => CurrentClickType == ClickType.ShortRmb || CurrentClickType == ClickType.LongRmb;
+        public bool IsWheelPressed => CurrentClickType == ClickType.ShortWheel || CurrentClickType == ClickType.LongWheel;
         private struct CursorSnapshot
         {
             public float time;
@@ -147,7 +150,6 @@ namespace Assets.Resources_moved.UI.Cursor
         private ClickType DetermineClickType(MouseButton buttonEvent)
         {
             bool isLongClick = !_cursorClickController.clickWatch.IsTick();
-
             switch (buttonEvent)
             {
                 case MouseButton.Left:
@@ -157,7 +159,7 @@ namespace Assets.Resources_moved.UI.Cursor
                 case MouseButton.Middle:
                     return isLongClick ? ClickType.LongWheel : ClickType.ShortWheel;
                 default:
-                    return ClickType.ShortLmb;
+                    return ClickType.None;
             }
         }
 
@@ -165,12 +167,18 @@ namespace Assets.Resources_moved.UI.Cursor
         {
             var lastClickType = _cursorClickController.type;
             var buttonEvent = GetInputType();
+            var clickWatch = _cursorClickController.clickWatch;
+            var releaseWatch = _cursorClickController.releaseWatch;
 
-            if (buttonEvent == MouseButton.None) return;
             _cursorClickController.type = DetermineClickType(buttonEvent);
-            if (lastClickType != _cursorClickController.type)
-                _cursorClickController.clickWatch.RefreshTime(Time.time);
-            _cursorClickController.clickWatch.UpdateTime(Time.time);
+            bool isClick = lastClickType != ClickType.None;
+            if (lastClickType != _cursorClickController.type) {
+                if (isClick) clickWatch.RefreshTime(Time.time);
+                else releaseWatch.RefreshTime(Time.time);
+            }
+            bool longRelease = !releaseWatch.IsTick();
+            if (isClick && !longRelease) clickWatch.UpdateTime(Time.time);
+            else releaseWatch.UpdateTime(Time.time);
         }
 
         #endregion
