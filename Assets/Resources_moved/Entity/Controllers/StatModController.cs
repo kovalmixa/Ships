@@ -7,7 +7,7 @@ using Assets.Entity;
 
 namespace Assets.Entity.Controllers
 {
-    public class StatModController : ICrud, IDirty
+    public class StatModController : ICrud, IChanged
     {
         private readonly Dictionary<(StatType Type, StatLayer Layer), float> _baseStats = new();
         private readonly Dictionary<(StatType Type, StatLayer Layer), float> _cachedCombinedStats = new();
@@ -33,7 +33,7 @@ namespace Assets.Entity.Controllers
             {
             }
 
-            MarkDirty();
+            MarkChanged();
         }
 
         #region Base Stats Management
@@ -42,7 +42,7 @@ namespace Assets.Entity.Controllers
         {
             var key = (type, layer);
             _baseStats[key] = value;
-            MarkDirty();
+            MarkChanged();
         }
 
         #endregion
@@ -53,21 +53,21 @@ namespace Assets.Entity.Controllers
         {
             if (mod == null) return;
             _localModifiers.Add(mod);
-            MarkDirty();
+            MarkChanged();
         }
 
         private void AddLocalModifiers(IEnumerable<ModUnit> mods)
         {
             if (mods == null) return;
             _localModifiers.AddRange(mods);
-            MarkDirty();
+            MarkChanged();
         }
 
         private bool RemoveLocalModifier(ModUnit mod)
         {
             if (mod == null) return false;
             bool removed = _localModifiers.Remove(mod);
-            if (removed) MarkDirty();
+            if (removed) MarkChanged();
             return removed;
         }
 
@@ -75,7 +75,7 @@ namespace Assets.Entity.Controllers
         {
             if (_localModifiers.Count == 0) return;
             _localModifiers.Clear();
-            MarkDirty();
+            MarkChanged();
         }
 
         #endregion
@@ -88,14 +88,14 @@ namespace Assets.Entity.Controllers
             if (mods == null || _externalModifiers.Contains(mods)) return;
             
             _externalModifiers.Add(mods);
-            MarkDirty();
+            MarkChanged();
         }
 
         public void UnregisterExternalModifiers(string id, IEnumerable<ModUnit> mods)
         {
             if (id == _hostId) return;
             if (mods == null) return;
-            if (_externalModifiers.Remove(mods)) MarkDirty();
+            if (_externalModifiers.Remove(mods)) MarkChanged();
         }
 
         #endregion
@@ -104,7 +104,7 @@ namespace Assets.Entity.Controllers
         {
             var key = (type, layer);
 
-            if (_isDirty) RebuildCachedStats();
+            if (_isChanged) RebuildCachedStats();
             if (_cachedCombinedStats.TryGetValue(key, out float value)) return value;
             return _baseStats.TryGetValue(key, out float baseValue) ? baseValue : 0f;
         }
@@ -126,7 +126,7 @@ namespace Assets.Entity.Controllers
                 _cachedCombinedStats[key] = CalculateFinalValue(baseValue, modsForKey);
             }
 
-            _isDirty = false;
+            _isChanged = false;
         }
 
         private IEnumerable<ModUnit> GetAllActiveModifiers()
@@ -171,14 +171,14 @@ namespace Assets.Entity.Controllers
             return result;
         }
 
-        #region IDirty
+        #region IChanged
 
-        private bool _isDirty = false;
-        public bool IsDirty => _isDirty;
+        private bool _isChanged = false;
+        public bool IsChanged => _isChanged;
 
-        public void MarkDirty()
+        public void MarkChanged()
         {
-            _isDirty = true;
+            _isChanged = true;
             OnChange?.Invoke();
         }
 

@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Assets.Entity.Controllers
 {
-    public class ActionDataController : IDirty
+    public class ActionDataController : IChanged
     {
         private readonly Dictionary<Type, ActionData> _dataDictionary = new();
 
@@ -42,10 +42,10 @@ namespace Assets.Entity.Controllers
             }
             if (_dataDictionary.TryGetValue(dataType, out var data))
             {
-                if (!IsDirty) return data;
+                if (!IsChanged) return data;
 
                 SetActionData(data, context, getFromSnapshot);
-                _isDirty = false;
+                _isChanged = false;
                 return data;
             }
 
@@ -131,13 +131,13 @@ namespace Assets.Entity.Controllers
             }
         }
 
-        #region IDirty
+        #region IChanged
 
-        private bool _isDirty = true;
+        private bool _isChanged = true;
 
-        public bool IsDirty => _isDirty;
+        public bool IsChanged => _isChanged;
 
-        public void MarkDirty() => _isDirty = true;
+        public void MarkChanged() => _isChanged = true;
 
         #endregion
     }

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Assets.Entity.Controllers
 {
-    public class BuffStatusesController : ICrud, IDirty
+    public class BuffStatusesController : ICrud, IChanged
     {
         private Dictionary<(StatType Type, StatLayer Layer), float> _baseStats = new();
         public Dictionary<(StatType Type, StatLayer Layer), float> BaseStats => _baseStats;
@@ -43,7 +43,7 @@ namespace Assets.Entity.Controllers
                         break;
                     case BuffApplicationPolicy.Refresh:
                         existing.status.OnRefresh(newBuff.Duration);
-                        _isDirty = true;
+                        _isChanged = true;
                         return;
 
                     case BuffApplicationPolicy.Stack:
@@ -51,7 +51,7 @@ namespace Assets.Entity.Controllers
                 }
             }
             ActiveBuffs[key] = (newBuff, source);
-            _isDirty = true;
+            _isChanged = true;
         }
 
         public void RemoveBuffs(params BuffStatus[] buffs)
@@ -78,7 +78,7 @@ namespace Assets.Entity.Controllers
                 }
             }
 
-            if (removed) _isDirty = true;
+            if (removed) _isChanged = true;
             return removed;
         }
 
@@ -94,13 +94,13 @@ namespace Assets.Entity.Controllers
 
             var toRemove = ActiveBuffs.Where(kv => kv.Key.sourceId == sourceId).ToList();
             foreach (var entry in toRemove) RemoveBuffInternal(entry.Value.status);
-            if (toRemove.Count > 0) _isDirty = true;
+            if (toRemove.Count > 0) _isChanged = true;
         }
 
         public void ClearAllBuffs()
         {
             foreach (var entry in ActiveBuffs.ToList()) RemoveBuffInternal(entry.Value.status);
-            _isDirty = true;
+            _isChanged = true;
         }
 
         private void RebuildCachedStats()
@@ -108,7 +108,7 @@ namespace Assets.Entity.Controllers
             //var finalMods = new Modifiers.Modifiers();
             //foreach (var buff in ActiveBuffs.Values) finalMods.Add(buff.status.modifiers);
             //_statMods.RegisterExternalModifiers(finalMods);
-            _isDirty = false;
+            _isChanged = false;
         }
 
         public void Tick()
@@ -123,16 +123,16 @@ namespace Assets.Entity.Controllers
                     needsRebuild = true;
                 }
             }
-            if (needsRebuild) _isDirty = true;
+            if (needsRebuild) _isChanged = true;
         }
 
-        #region IDirty
+        #region IChanged
 
-        private bool _isDirty = false;
+        private bool _isChanged = false;
 
-        public bool IsDirty => _isDirty;
+        public bool IsChanged => _isChanged;
 
-        public void MarkDirty() => _isDirty = true;
+        public void MarkChanged() => _isChanged = true;
 
         #endregion
 

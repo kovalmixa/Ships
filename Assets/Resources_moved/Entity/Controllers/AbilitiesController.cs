@@ -1,16 +1,18 @@
 ﻿using Assets.Common.Interfaces;
 using Assets.Entity.Interfaces;
 using Assets.Entity.StatMods;
+using Assets.Resources_moved.Common.ContainerComponents;
 using Assets.Scripts.Actions;
 using GameplayActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Assets.Entity.Controllers
 {
-    public class AbilitiesController : ICrud, IDirty
+    public class AbilitiesController : ICrud, IChanged
     {
         public AbilityUnit[] abilities = Array.Empty<AbilityUnit>();
         private readonly List<AbilityUnit> _runtimeAbilities = new();
@@ -29,7 +31,7 @@ namespace Assets.Entity.Controllers
             totalAbbilitiesCtr = totalAbbilities;
             this.actionDataController = actionDataController;
             this.source = source;
-            _isDirty = true;
+            _isChanged = true;
         }
 
         public void Rebuild()
@@ -37,14 +39,14 @@ namespace Assets.Entity.Controllers
             _runtimeAbilities.Clear();
             _runtimeAbilities.AddRange(_setupAbilities ?? Enumerable.Empty<AbilityUnit>());
             _runtimeAbilities.AddRange(_addedAbilities);
-            _isDirty = false;
+            _isChanged = false;
         }
 
         public IReadOnlyList<AbilityUnit> RuntimeAbilities
         {
             get
             {
-                if (_isDirty) Rebuild();
+                if (_isChanged) Rebuild();
                 return _runtimeAbilities;
             }
         }
@@ -53,8 +55,8 @@ namespace Assets.Entity.Controllers
         public virtual void AddAbility(AbilityUnit ability)
         {
             _addedAbilities.Add(ability);
-            _isDirty = true;
-            totalAbbilitiesCtr.MarkDirty();
+            _isChanged = true;
+            totalAbbilitiesCtr.MarkChanged();
             ((List<AbilityUnit>)RuntimeAbilities).Add(ability);
         }
 
@@ -65,8 +67,8 @@ namespace Assets.Entity.Controllers
 
             if (removedFromAdded || removedFromRuntime)
             {
-                _isDirty = true;
-                totalAbbilitiesCtr.MarkDirty();
+                _isChanged = true;
+                totalAbbilitiesCtr.MarkChanged();
                 return true;
             }
             return false;
@@ -75,11 +77,11 @@ namespace Assets.Entity.Controllers
         public virtual void RemoveAbilities()
         {
             _runtimeAbilities.Clear();
-            _isDirty = true;
-            totalAbbilitiesCtr.MarkDirty();
+            _isChanged = true;
+            totalAbbilitiesCtr.MarkChanged();
         }
 
-        protected virtual (GameplayAction action, InteractionContext context, ActionData data) 
+        protected virtual (GameplayAction action, InteractionContext context, ActionData data)
             SetupActivationData(AbilityUnit abilityUnit)
         {
             var gameobject = source.GameObject;
@@ -117,13 +119,13 @@ namespace Assets.Entity.Controllers
             return true;
         }
 
-        #region IDirty
+        #region IChanged
 
-        private bool _isDirty = false;
+        private bool _isChanged = false;
 
-        public bool IsDirty => _isDirty;
+        public bool IsChanged => _isChanged;
 
-        public void MarkDirty() => _isDirty = true;
+        public void MarkChanged() => _isChanged = true;
 
         #endregion
 

@@ -35,26 +35,59 @@ namespace Assets.Resources_moved.UI.Cursor
 
     public class CursorController : SingletonMonoBehaviour<CursorController>
     {
-        [SerializeField] private List<CursorTypeTexture> _CursorTextures;
+        [SerializeField] private List<CursorTypeTexture> _cursorTextures;
         private List<CursorFollowingObject> _followingObjects = new List<CursorFollowingObject>();
         private Dictionary<float, Vector2> _followingObjectsPositions = new Dictionary<float, Vector2>();
 
         private class CursorClickController
         {
-            private const float _releaseDelay = 0.05f;
             private const float _longClickDelay = 0.4f;
-            public ClickType type;
-            public StopWatch clickWatch;
-            public StopWatch releaseWatch;
+            private float _pressStartTime;
+            private MouseButton _currentButton;
 
-            public CursorClickController(float currentTime)
+            public ClickType type;
+
+            public CursorClickController()
             {
-                clickWatch = new StopWatch(currentTime, _releaseDelay);
-                releaseWatch = new StopWatch(currentTime, _longClickDelay);
+                type = ClickType.None;
+                _currentButton = MouseButton.None;
+            }
+
+            public void Update(MouseButton inputButton)
+            {
+                float time = Time.time;
+
+                if (inputButton == MouseButton.None)
+                {
+                    type = ClickType.None;
+                    _currentButton = MouseButton.None;
+                    return;
+                }
+
+                if (_currentButton != inputButton)
+                {
+                    _currentButton = inputButton;
+                    _pressStartTime = time;
+                }
+
+                float holdDuration = time - _pressStartTime;
+                bool isLong = holdDuration >= _longClickDelay;
+
+                switch (inputButton)
+                {
+                    case MouseButton.Left:
+                        type = isLong ? ClickType.LongLmb : ClickType.ShortLmb;
+                        break;
+                    case MouseButton.Right:
+                        type = isLong ? ClickType.LongRmb : ClickType.ShortRmb;
+                        break;
+                    case MouseButton.Middle:
+                        type = isLong ? ClickType.LongWheel : ClickType.ShortWheel;
+                        break;
+                }
             }
         }
-        private CursorClickController _cursorClickController;
-        //click type definition is not working while freezing the game
+        private readonly CursorClickController _cursorClickController = new();
         public ClickType CurrentClickType => _cursorClickController.type;
         public bool IsLmbPressed => CurrentClickType == ClickType.ShortLmb || CurrentClickType == ClickType.LongLmb;
         public bool IsRmbPressed => CurrentClickType == ClickType.ShortRmb || CurrentClickType == ClickType.LongRmb;
@@ -82,10 +115,7 @@ namespace Assets.Resources_moved.UI.Cursor
                     var offset = new Vector2(texture.width / 2, texture.height / 2);
                     SetCursorTexture(new CursorTypeTexture(texture, offset));
                 }
-                else
-                {
-                    SetCursorTexture(null);
-                }
+                else SetCursorTexture(null);
             }
         }
 
@@ -94,7 +124,6 @@ namespace Assets.Resources_moved.UI.Cursor
         protected override void Awake()
         {
             base.Awake();
-            _cursorClickController = new CursorClickController(Time.time);
             _followingObjects = new List<CursorFollowingObject>();
             _followingObjectsPositions = new Dictionary<float, Vector2>();
         }
@@ -147,38 +176,10 @@ namespace Assets.Resources_moved.UI.Cursor
             return MouseButton.None;
         }
 
-        private ClickType DetermineClickType(MouseButton buttonEvent)
-        {
-            bool isLongClick = !_cursorClickController.clickWatch.IsTick();
-            switch (buttonEvent)
-            {
-                case MouseButton.Left:
-                    return isLongClick ? ClickType.LongLmb : ClickType.ShortLmb;
-                case MouseButton.Right:
-                    return isLongClick ? ClickType.LongRmb : ClickType.ShortRmb;
-                case MouseButton.Middle:
-                    return isLongClick ? ClickType.LongWheel : ClickType.ShortWheel;
-                default:
-                    return ClickType.None;
-            }
-        }
-
         private void UpdateClickType()
         {
-            var lastClickType = _cursorClickController.type;
-            var buttonEvent = GetInputType();
-            var clickWatch = _cursorClickController.clickWatch;
-            var releaseWatch = _cursorClickController.releaseWatch;
-
-            _cursorClickController.type = DetermineClickType(buttonEvent);
-            bool isClick = lastClickType != ClickType.None;
-            if (lastClickType != _cursorClickController.type) {
-                if (isClick) clickWatch.RefreshTime(Time.time);
-                else releaseWatch.RefreshTime(Time.time);
-            }
-            bool longRelease = !releaseWatch.IsTick();
-            if (isClick && !longRelease) clickWatch.UpdateTime(Time.time);
-            else releaseWatch.UpdateTime(Time.time);
+            MouseButton buttonEvent = GetInputType();
+            _cursorClickController.Update(buttonEvent);
         }
 
         #endregion
@@ -197,7 +198,7 @@ namespace Assets.Resources_moved.UI.Cursor
 
         public void SwitchCursorVisibility(bool isShowing) => UnityEngine.Cursor.visible = isShowing;
 
-        public void SetCursorByType(CursorType type) => SetCursorTexture(_CursorTextures?.FirstOrDefault(x => x.type == type));
+        public void SetCursorByType(CursorType type) => SetCursorTexture(_cursorTextures?.FirstOrDefault(x => x.type == type));
 
         protected void SetCursorTexture(CursorTypeTexture typeTexture)
         {

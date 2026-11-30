@@ -16,15 +16,15 @@ namespace Assets.Entity.Controllers
         private readonly Dictionary<WeaponType, Action<Vector3>> _weaponAbilities = new();
         private readonly Dictionary<AbilityType, Action<Vector3>> _entityAbilities = new();
 
-        private bool _dirty = true;
+        private bool _Changed = true;
 
         public TotalAbbilitiesController(EntityController entityController) => _entityController = entityController;
 
-        public void MarkDirty() => _dirty = true;
+        public void MarkChanged() => _Changed = true;
 
         private void RebuildIfNeeded()
         {
-            if (!_dirty) return;
+            if (!_Changed) return;
 
             _activeAbilities.Clear();
             _weaponAbilities.Clear();
@@ -95,7 +95,7 @@ namespace Assets.Entity.Controllers
                     }
                 }
             }
-            _dirty = false;
+            _Changed = false;
         }
 
         public void Invoke(Vector3 targetPos, WeaponType weaponType)

@@ -129,7 +129,7 @@ namespace Assets.Entity.Common
 
         protected virtual void OnStatModChanged()
         {
-            actionDataController.MarkDirty();
+            actionDataController.MarkChanged();
         }
 
         protected virtual void SetupInitialBuffs(IEnumerable<BuffStatus> buffs)
