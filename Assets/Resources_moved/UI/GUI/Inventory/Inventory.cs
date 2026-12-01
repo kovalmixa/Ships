@@ -164,6 +164,21 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         protected virtual void OnSlotClick(SlotUI targetSlot, ClickType clickType)
         {
             var cursorItem = CursorController.Instance.CarriedInvItem;
+
+            if (cursorItem == null)
+            {
+                Vector2 targetSlotId = -Vector2.zero;
+                foreach (var id in slots.Keys)
+                {
+                    if (slots[id] == targetSlot)
+                    { targetSlotId = id; break; }
+                }
+                if (targetSlotId == -Vector2.zero) return;
+                CursorController.Instance.CarriedInvItem = targetSlot.SlotItemData as InventoryItemData;
+                TryRemoveInventoryItemWithPosition(targetSlotId);
+                return;
+            }
+
             var cursorItemSize = cursorItem.inventoryOptions.SlotSize;
             var inventorySlot = targetSlot as InventorySlotUI;
             var targetSlotPos = inventorySlot.GridPosition;

@@ -1,13 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using Assets.Resources_moved.Common.ContainerComponents;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
 
 namespace Assets.Resources_moved.UI.Cursor
 {
-    public enum CursorType { None, Attack }
+    public enum CursorType { Common, Attack }
     public enum ClickType { None, ShortLmb, ShortRmb, LongLmb, LongRmb, ShortWheel, LongWheel }
     public enum MouseButton { None, Left, Right, Middle }
 
@@ -18,7 +17,7 @@ namespace Assets.Resources_moved.UI.Cursor
         public Texture2D texture;
         public Vector2 offset;
 
-        public CursorTypeTexture(Texture2D texture, Vector2 offset, CursorType type = CursorType.None)
+        public CursorTypeTexture(Texture2D texture, Vector2 offset, CursorType type = CursorType.Common)
         {
             this.type = type;
             this.texture = texture;
@@ -92,6 +91,7 @@ namespace Assets.Resources_moved.UI.Cursor
         public bool IsLmbPressed => CurrentClickType == ClickType.ShortLmb || CurrentClickType == ClickType.LongLmb;
         public bool IsRmbPressed => CurrentClickType == ClickType.ShortRmb || CurrentClickType == ClickType.LongRmb;
         public bool IsWheelPressed => CurrentClickType == ClickType.ShortWheel || CurrentClickType == ClickType.LongWheel;
+        
         private struct CursorSnapshot
         {
             public float time;
@@ -113,9 +113,10 @@ namespace Assets.Resources_moved.UI.Cursor
                 {
                     var texture = (Texture2D)_carriedInvItemData.General.icon;
                     var offset = new Vector2(texture.width / 2, texture.height / 2);
-                    SetCursorTexture(new CursorTypeTexture(texture, offset));
+                    //logic for adding object as uxml
+                    SwitchCursorVisibility(false);
                 }
-                else SetCursorTexture(null);
+                else SetCursorByType(CursorType.Common);
             }
         }
 
@@ -130,7 +131,8 @@ namespace Assets.Resources_moved.UI.Cursor
 
         private void Start()
         {
-            SetCursorByType(CursorType.None);
+            SetCursorByType(CursorType.Common);
+            //SetCursorTexture(null);
         }
 
         #region Update

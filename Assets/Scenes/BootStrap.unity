@@ -1373,10 +1373,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50b1385e4c22c5e4b96f9292ffc527cc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Assets.Resources_moved.UI.Cursor.CursorController
-  _CursorTextures:
-  - type: 1
-    texture: {fileID: 0}
-    offset: {x: 0, y: 0}
+  _cursorTextures:
+  - type: 0
+    texture: {fileID: 2800000, guid: 64b8f848088d4614b9ffae60e6a04884, type: 3}
+    offset: {x: 0.5, y: 0.5}
 --- !u!114 &8716243400182154182
 MonoBehaviour:
   m_ObjectHideFlags: 0
