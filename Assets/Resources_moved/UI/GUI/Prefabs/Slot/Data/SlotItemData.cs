@@ -1,13 +1,14 @@
 ﻿using Assets.Common.Interfaces;
 using Assets.Resources_moved.Common.ContainerComponents;
 using System;
+using UnityEngine;
 
 namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
 {
     [Serializable]
     public class SlotItemData : IGeneralDataContainer
     {
-        public GeneralOptions general;
+        [SerializeField] private GeneralOptions general;
         public GeneralOptions General => general;
 
         public SlotItemData() { }

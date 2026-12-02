@@ -2,56 +2,80 @@ using Assets.Entity.StatMods;
 using Assets.Resources_moved.Common.ContainerComponents;
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
 {
     [Serializable]
     public class InventoryItemData : SlotItemData, IInventorySlotData
     {
-        public InventoryOptions inventoryOptions;
-        public List<ModUnit> mods = new List<ModUnit>();
-        public int quantity;
+        [SerializeField] private InventoryOptions inventoryOptions;
+        [SerializeField] private List<ModUnit> mods = new();
+        [SerializeField] private int quantity;
 
-        InventoryOptions IInventorySlotData.InventoryOptions => inventoryOptions;
-        List<ModUnit> IInventorySlotData.Mods => mods;
+        public InventoryOptions InventoryOptions => inventoryOptions;
+        public IReadOnlyList<ModUnit> Mods => mods;
+        public int Quantity => quantity;
+
+        #region Construction
 
         public InventoryItemData() { }
 
-        public InventoryItemData(InventoryItemData other) : base(other.general)
+        public InventoryItemData(GeneralOptions general, InventoryOptions options,
+            IEnumerable<ModUnit> mods = null, int quantity = 1) : base(general)
         {
-            if (other == null) return;
-            inventoryOptions = other.inventoryOptions;
-            inventoryOptions.SetupMaxStackSize();
-            quantity = other.quantity;
-            if (other.mods != null)
-            {
-                foreach (var mod in other.mods)
-                    mods.Add(new ModUnit(mod));
-            }
+            inventoryOptions = options;
+            if (mods != null)
+                foreach (var mod in mods) this.mods.Add(new ModUnit(mod));
+            this.quantity = ClampQuantity(quantity);
         }
 
-        public bool CanStackWith(InventoryItemData other)
+        public InventoryItemData(InventoryItemData other)
+            : this(Require(other).General, other.inventoryOptions, other.mods, other.quantity) { }
+
+        private static InventoryItemData Require(InventoryItemData other)
+            => other ?? throw new ArgumentNullException(nameof(other));
+
+        #endregion
+
+        public bool CanStackWith(IInventorySlotData other)
         {
             if (other == null) return false;
-            if (!base.IsSameType(other)) return false;
-            if (!inventoryOptions.Equals(other.inventoryOptions)) return false;
-            if (!AreModsEqual(this.mods, other.mods)) return false;
-            return true;
+            if (General.nameId != other.General.nameId) return false;
+            if (!inventoryOptions.Equals(other.InventoryOptions)) return false;
+            return AreModsEqual(mods, other.Mods);
         }
 
-        private bool AreModsEqual(List<ModUnit> listA, List<ModUnit> listB)
+        private static bool AreModsEqual(IReadOnlyList<ModUnit> a, IReadOnlyList<ModUnit> b)
         {
-            if (ReferenceEquals(listA, listB)) return true;
-            if (listA == null || listB == null) return false;
-            if (listA.Count != listB.Count) return false;
-            return listA.Count == listB.Count;
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return a.Count == b.Count;
         }
 
-        public int AddQuantityWithResidual(int amount)
+        #region Quantity mutators
+
+        private int ClampQuantity(int value) => Mathf.Clamp(value, 0, inventoryOptions.MaxStackSize);
+
+        public void SetQuantity(int value) => quantity = ClampQuantity(value);
+
+        public int AddQuantity(int amount)
         {
-            quantity = Math.Min(quantity + amount, inventoryOptions.MaxStackSize);
-            return amount - quantity;
+            if (amount <= 0) return 0;
+            int space = Mathf.Max(0, inventoryOptions.MaxStackSize - quantity);
+            int added = Mathf.Min(amount, space);
+            quantity += added;
+            return amount - added;
         }
 
+        public int RemoveQuantity(int amount)
+        {
+            if (amount <= 0) return 0;
+            int removed = Mathf.Min(amount, quantity);
+            quantity -= removed;
+            return removed;
+        }
+
+        #endregion
     }
 }

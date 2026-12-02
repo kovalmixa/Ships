@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Assets.Common.Interfaces;
 using Assets.Global.FileGlobal;
 using Assets.Global.Math;
 using Assets.Resources_moved.UI.Cursor;
@@ -24,13 +25,12 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
     {
         protected Image backgroundImage;
         protected VisualTreeAsset slotItemPrefab;
-        protected SlotItemData slotItemData = null;
-        protected Dictionary<EventType, Color> pointerEventColors = new();
+        protected SlotItemData slotItemData;
         protected SlotItemUI slotItemUI;
+        protected Dictionary<EventType, Color> pointerEventColors = new();
         protected Action<SlotUI, ClickType> onClick;
 
-        public readonly VisualElement Root;
-        public SlotItemData SlotItemData => slotItemData;
+        public readonly VisualElement root;
 
         public static SlotStyle SlotStyle => new SlotStyle();
 
@@ -38,13 +38,12 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         public SlotUI(VisualElement root, Action<SlotUI, ClickType> onClick)
         {
-            Root = root;
+            this.root = root;
             this.onClick = onClick;
-            
-            backgroundImage = Root.Q<Image>("BackgroundImage");
-            var slotItemPrefab = PrefabLoader.Instance.LoadAssetSync<VisualTreeAsset>("SlotItem");
-            
+
+            backgroundImage = this.root.Q<Image>("BackgroundImage");
             if (backgroundImage == null) return;
+
             SetupFillColors();
             backgroundImage.RegisterCallback<PointerEnterEvent>(evt => OnEnterEvent());
             backgroundImage.RegisterCallback<PointerLeaveEvent>(evt => OnLeaveEvent());
@@ -65,11 +64,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
             SetupEventCollorFill(EventType.Up, upColor);
         }
 
-        private void SetupEventCollorFill(EventType type, Color color)
-        {
-            if (pointerEventColors.ContainsKey(type)) pointerEventColors[type] = color;
-            else pointerEventColors.Add(type, color);
-        }
+        private void SetupEventCollorFill(EventType type, Color color) => pointerEventColors[type] = color;
 
         protected virtual void SetBackgroundColor(Color newColor)
         {
@@ -78,7 +73,6 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         }
 
         protected virtual void OnEnterEvent() => SetBackgroundColor(pointerEventColors[EventType.Enter]);
-
         protected virtual void OnLeaveEvent() => SetBackgroundColor(pointerEventColors[EventType.Leave]);
 
         protected virtual void OnDownEvent()
@@ -86,37 +80,45 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
             SetBackgroundColor(pointerEventColors[EventType.Down]);
             onClick?.Invoke(this, CursorController.Instance.CurrentClickType);
         }
+
         protected virtual void OnPointerUpEvent() => SetBackgroundColor(pointerEventColors[EventType.Up]);
 
         #endregion
 
         #region API
 
+        public virtual IGeneralDataContainer GetItemData() => slotItemData;
+        public bool HasItem() => GetItemData() != null;
+
         public virtual void SetItem(SlotItemData newItemData)
         {
-            slotItemData = newItemData;
-            if (slotItemUI == null && newItemData != null) SpawnSlotItemUI();
-            if (slotItemUI != null)
-            {
-                if (newItemData == null) ClearSlot();
-                else slotItemUI.ItemData = newItemData;
-            }
-        }
+            if (newItemData == null) { ClearSlot(); return; }
 
-        private void SpawnSlotItemUI()
-        {
-            if (slotItemPrefab != null)
-            {
-                var itemRoot = slotItemPrefab.CloneTree();
-                slotItemUI = new SlotItemUI(itemRoot);
-            }
-            else Debug.LogWarning("Unable to find slot item prefab");
+            slotItemData = newItemData;
+            if (slotItemUI == null) SpawnSlotItemUI();
+            slotItemUI?.SetItemData(newItemData);
         }
 
         public virtual void ClearSlot()
         {
-            if (slotItemUI == null) return;
+            slotItemUI?.Detach();
             slotItemUI = null;
+            slotItemData = null;
+        }
+
+        private void SpawnSlotItemUI()
+        {
+            if (slotItemPrefab == null)
+                slotItemPrefab = PrefabLoader.Instance.LoadAssetSync<VisualTreeAsset>("SlotItem");
+
+            if (slotItemPrefab == null)
+            {
+                Debug.LogWarning("Unable to find slot item prefab");
+                return;
+            }
+
+            slotItemUI = new SlotItemUI(slotItemPrefab.CloneTree());
+            slotItemUI.AttachTo(root);
         }
 
         #endregion

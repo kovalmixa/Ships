@@ -8,6 +8,8 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
     public interface IInventorySlotData : IGeneralDataContainer
     {
         InventoryOptions InventoryOptions { get; }
-        List<ModUnit> Mods { get; }
+        IReadOnlyList<ModUnit> Mods { get; }
+        int Quantity { get; }
+        bool CanStackWith(IInventorySlotData other);
     }
 }

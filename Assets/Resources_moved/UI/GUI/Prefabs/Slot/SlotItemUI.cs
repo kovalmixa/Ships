@@ -1,5 +1,6 @@
-using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
+using Assets.Common.Interfaces;
 using Assets.Resources_moved.UI.UIToolkit;
+using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -7,106 +8,108 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 {
     public class SlotItemUI : VisualElement
     {
-        #region Fields
+        private readonly VisualElement _root;
+        private readonly Image _iconImage;
+        private readonly Image _subImage;
+        private readonly Label _numberLabel;
 
-        [UxmlAttribute]
-        protected Image iconImage;
-        protected Image subImage;
-        protected Label numberLabel;
+        private IGeneralDataContainer _itemData;
+        private int _number;
 
-        protected bool showZero;
-        protected Vector2 initialSize;
-        protected SlotItemData itemData;
+        public VisualElement Root { get => _root; private set { } }
 
-        protected VisualElement rootElement;
-        public VisualElement Root => rootElement;
-
-        public virtual SlotItemData ItemData
+        public SlotItemUI(VisualElement root)
         {
-            get => itemData;
-            set
-            {
-                itemData = value;
-                if (itemData != null) Debug.Log(itemData.general.nameId);
-                if (iconImage != null) iconImage.image = itemData == null ? null : itemData.general.icon;
-                else Debug.LogWarning("No image node in slot item ui");
-            }
+            _root = root ?? throw new ArgumentNullException(nameof(root));
+
+            VisualElementHandler.SetPickingModeRecursive(_root, PickingMode.Ignore);
+            _root.style.position = Position.Absolute;
+
+            _iconImage = _root.Q<Image>("IconImage");
+            _subImage = _root.Q<Image>("SubImage");
+            _numberLabel = _root.Q<Label>("NumberLabel");
+
+            if (_iconImage == null) Debug.LogWarning("IconImage not found in SlotItem!");
+            if (_numberLabel == null) Debug.LogWarning("NumberLabel not found in SlotItem!");
         }
 
-        protected int number;
-        public int Number
+        #region Item data
+
+        public IGeneralDataContainer GetItemData() => _itemData;
+
+        public void SetItemData(IGeneralDataContainer data)
         {
-            get => number;
-            set
-            {
-                number = value;
-                if (numberLabel != null)
-                    numberLabel.text = number == 0 && !showZero ? string.Empty : number.ToString();
-            }
+            _itemData = data;
+            if (_iconImage == null) return;
+            _iconImage.image = data?.General.icon;
         }
 
-        public Texture2D SubImageTexture
-        {
-            get
-            {
-                if (subImage == null) return null;
-                return (Texture2D)subImage.image;
-            }
-            set
-            {
-                if (subImage != null) subImage.image = value;
-            }
-        }
-    
-        public Vector2 Size
-        {
-            get
-            {
-                if (rootElement == null) return Vector2.zero;
-
-                float width = float.IsNaN(rootElement.resolvedStyle.width) ? 0f : rootElement.resolvedStyle.width;
-                float height = float.IsNaN(rootElement.resolvedStyle.height) ? 0f : rootElement.resolvedStyle.height;
-
-                if (width == 0f && rootElement.style.width.value.unit == LengthUnit.Pixel)
-                    width = rootElement.style.width.value.value;
-
-                if (height == 0f && rootElement.style.height.value.unit == LengthUnit.Pixel)
-                    height = rootElement.style.height.value.value;
-
-                return new Vector2(width, height);
-            }
-            set
-            {
-                if (rootElement == null) return;
-                rootElement.style.width = value.x;
-                rootElement.style.height = value.y;
-            }
-        }
         #endregion
 
-        public SlotItemUI(VisualElement root, bool showZero = false)
+        #region Counter label
+
+        public int GetNumber() => _number;
+
+        public void SetNumber(int number)
         {
-            this.showZero = showZero;
-            rootElement = root;
-
-            VisualElementHandler.SetPickingModeRecursive(rootElement, PickingMode.Ignore);
-            if (rootElement != null) rootElement.style.position = Position.Absolute;
-
-            iconImage = root.Q<Image>("IconImage");
-            subImage = root.Q<Image>("SubImage");
-            numberLabel = root.Q<Label>("NumberLabel");
-
-            if (iconImage == null) Debug.LogWarning("IconImage не найден в SlotItem!");
+            _number = Mathf.Max(0, number);
+            if (_numberLabel == null) return;
+            _numberLabel.text = _number.ToString();
         }
 
-        #region Size and Position Methods
+        public void SetNumberVisible(bool visible)
+        {
+            if (_numberLabel == null) return;
+            _numberLabel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        public bool IsNumberVisible()
+            => _numberLabel != null && _numberLabel.style.display.value != DisplayStyle.None;
+
+        #endregion
+
+        #region Sub image
+
+        public Texture2D GetSubImage() => _subImage?.image as Texture2D;
+
+        public void SetSubImage(Texture2D texture)
+        {
+            if (_subImage != null) _subImage.image = texture;
+        }
+
+        #endregion
+
+        #region Layout
 
         public void SetPosition(float x, float y)
         {
-            if (rootElement == null) return;
-            rootElement.style.left = x;
-            rootElement.style.top = y;
+            _root.style.left = x;
+            _root.style.top = y;
         }
+
+        public void SetSize(float width, float height)
+        {
+            _root.style.width = width;
+            _root.style.height = height;
+        }
+
+        public Vector2 GetSize()
+        {
+            float width = float.IsNaN(_root.resolvedStyle.width) ? 0f : _root.resolvedStyle.width;
+            float height = float.IsNaN(_root.resolvedStyle.height) ? 0f : _root.resolvedStyle.height;
+
+            if (width == 0f && _root.style.width.value.unit == LengthUnit.Pixel)
+                width = _root.style.width.value.value;
+            if (height == 0f && _root.style.height.value.unit == LengthUnit.Pixel)
+                height = _root.style.height.value.value;
+
+            return new Vector2(width, height);
+        }
+
+        public void AttachTo(VisualElement parent) => parent?.Add(_root);
+
+        public void Detach() => _root.RemoveFromHierarchy();
+
         #endregion
     }
 }

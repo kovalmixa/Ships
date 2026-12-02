@@ -45,12 +45,13 @@ namespace Assets.Resources_moved.UI.GUI.Inventory.Player
 
         private InventoryItemData BuildInventorySlot(IInventorySlotData isd, int quantity)
         {
-            var inventorySlot = new InventoryItemData();
-            inventorySlot.general = isd.General;
-            inventorySlot.quantity = quantity;
-            inventorySlot.mods = isd.Mods;
-            inventorySlot.inventoryOptions = isd.InventoryOptions;
-            return inventorySlot;
+            if (isd == null) return null;
+            return new InventoryItemData(
+                isd.General,
+                isd.InventoryOptions,
+                isd.Mods,
+                quantity
+            );
         }
 
         #endregion

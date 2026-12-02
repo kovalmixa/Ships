@@ -1,8 +1,11 @@
-﻿using System;
+﻿using Assets.Resources_moved.UI.GUI.Prefabs.Slot;
+using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
+using Assets.Resources_moved.UI.UIToolkit;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Assets.Resources_moved.UI.Cursor
 {
@@ -30,11 +33,21 @@ namespace Assets.Resources_moved.UI.Cursor
         public GameObject gameObject;
         public float speed;
         public float delay;
+
+        public CursorFollowingObject(GameObject gameobject, float speed, float delay = 0)
+        {
+            this.gameObject = gameobject;
+            this.speed = speed;
+            this.delay = delay;
+        }
     }
 
     public class CursorController : SingletonMonoBehaviour<CursorController>
     {
         [SerializeField] private List<CursorTypeTexture> _cursorTextures;
+        [SerializeField] private UIDocument _itemDocument;
+        private SlotItemUI _slotItemUI;
+
         private List<CursorFollowingObject> _followingObjects = new List<CursorFollowingObject>();
         private Dictionary<float, Vector2> _followingObjectsPositions = new Dictionary<float, Vector2>();
 
@@ -91,7 +104,7 @@ namespace Assets.Resources_moved.UI.Cursor
         public bool IsLmbPressed => CurrentClickType == ClickType.ShortLmb || CurrentClickType == ClickType.LongLmb;
         public bool IsRmbPressed => CurrentClickType == ClickType.ShortRmb || CurrentClickType == ClickType.LongRmb;
         public bool IsWheelPressed => CurrentClickType == ClickType.ShortWheel || CurrentClickType == ClickType.LongWheel;
-        
+
         private struct CursorSnapshot
         {
             public float time;
@@ -100,23 +113,43 @@ namespace Assets.Resources_moved.UI.Cursor
         private Queue<CursorSnapshot> _cursorHistory = new Queue<CursorSnapshot>();
         private const float _maxHistoryDuration = 5f;
 
-
-        private InventoryItemData _carriedInvItemData;
-
         public InventoryItemData CarriedInvItem
         {
-            get => _carriedInvItemData;
+            get => _slotItemUI.GetItemData() as InventoryItemData;
             set
             {
-                _carriedInvItemData = value;
-                if (_carriedInvItemData != null && _carriedInvItemData.General != null && _carriedInvItemData.General.icon != null)
+                _slotItemUI.SetItemData(value);
+                if (value != null)
                 {
-                    var texture = (Texture2D)_carriedInvItemData.General.icon;
-                    var offset = new Vector2(texture.width / 2, texture.height / 2);
-                    //logic for adding object as uxml
+                    var style = _itemDocument.rootVisualElement.style;
+                    var slotSize = SlotUI.SlotStyle.slotSize;
+                    Vector2 invDims = value.InventoryOptions.SlotSize;
+
+                    style.width = slotSize * invDims.x;
+                    style.height = slotSize * invDims.y;
+
+                    if (value.General != null && value.General.icon != null)
+                    {
+                        var texture = (Texture2D)value.General.icon;
+                        var offset = new Vector2((slotSize * invDims.x) / 2f, (slotSize * invDims.y) / 2f);
+                        style.translate = new StyleTranslate(new Translate(-offset.x, -offset.y));
+                    }
+                    else style.translate = Translate.None();
+                    _itemDocument.rootVisualElement.style.display = DisplayStyle.Flex;
+
+                    var quantity = value.Quantity;
+                    _slotItemUI.SetNumber(quantity);
+                    _slotItemUI.SetNumberVisible(quantity > 1);
                     SwitchCursorVisibility(false);
                 }
-                else SetCursorByType(CursorType.Common);
+                else
+                {
+                    if (_itemDocument != null && _itemDocument.rootVisualElement != null)
+                        _itemDocument.rootVisualElement.style.display = DisplayStyle.None;
+
+                    SetCursorByType(CursorType.Common);
+                    SwitchCursorVisibility(true);
+                }
             }
         }
 
@@ -132,7 +165,17 @@ namespace Assets.Resources_moved.UI.Cursor
         private void Start()
         {
             SetCursorByType(CursorType.Common);
-            //SetCursorTexture(null);
+
+            var itemRoot = _itemDocument.rootVisualElement;
+            _slotItemUI = new SlotItemUI(itemRoot);
+
+            itemRoot.style.display = DisplayStyle.None;
+            itemRoot.style.position = Position.Absolute;
+            itemRoot.style.left = 0;
+            itemRoot.style.top = 0;
+
+            var item_cfo = new CursorFollowingObject(_itemDocument.gameObject, 0);
+            AddFollowingObject(item_cfo);
         }
 
         #region Update
@@ -150,17 +193,40 @@ namespace Assets.Resources_moved.UI.Cursor
                 if (obj == null || obj.gameObject == null) continue;
                 if (!_followingObjectsPositions.ContainsKey(obj.delay)) SetupObjectsPositions(obj);
 
-                Vector2 targetPos = GetPositionAtTime(Time.time - obj.delay);
-                _followingObjectsPositions[obj.delay] = targetPos;
+                Vector2 targetScreenPos = GetPositionAtTime(Time.time - obj.delay);
+                _followingObjectsPositions[obj.delay] = targetScreenPos;
 
-                if (obj.speed <= 0) obj.gameObject.transform.position = targetPos;
+                var uiDoc = obj.gameObject.GetComponent<UIDocument>();
+                if (uiDoc != null && uiDoc.rootVisualElement.panel != null)
+                {
+                    // Конвертируем экранные координаты мыши в координаты панели UI Toolkit с учетом масштаба
+                    Vector2 screenPosForPanel = new Vector2(targetScreenPos.x, Screen.height - targetScreenPos.y);
+                    Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(uiDoc.rootVisualElement.panel, screenPosForPanel);
+
+                    var rootStyle = uiDoc.rootVisualElement.style;
+                    rootStyle.left = panelPosition.x;
+                    rootStyle.top = panelPosition.y;
+                }
                 else
                 {
-                    obj.gameObject.transform.position = Vector2.MoveTowards(
-                        obj.gameObject.transform.position,
-                        targetPos,
-                        obj.speed * Time.deltaTime
-                    );
+                    Camera cam = Camera.main;
+                    Vector3 worldTargetPos;
+                    if (cam != null && obj.gameObject.GetComponent<RectTransform>() == null)
+                    {
+                        Vector3 screenPosWithZ = new Vector3(targetScreenPos.x, targetScreenPos.y, Mathf.Abs(cam.transform.position.z));
+                        worldTargetPos = cam.ScreenToWorldPoint(screenPosWithZ);
+                    }
+                    else worldTargetPos = targetScreenPos;
+
+                    if (obj.speed <= 0) obj.gameObject.transform.position = worldTargetPos;
+                    else
+                    {
+                        obj.gameObject.transform.position = Vector3.MoveTowards(
+                            obj.gameObject.transform.position,
+                            worldTargetPos,
+                            obj.speed * Time.deltaTime
+                        );
+                    }
                 }
             }
         }
@@ -216,6 +282,9 @@ namespace Assets.Resources_moved.UI.Cursor
 
             if (!_followingObjects.Contains(cursorFollowingObject))
             {
+                var uiDoc = cursorFollowingObject.gameObject.GetComponent<UIDocument>();
+                if (uiDoc != null) VisualElementHandler.SetPickingModeRecursive(uiDoc.rootVisualElement, PickingMode.Ignore);
+
                 _followingObjects.Add(cursorFollowingObject);
                 SetupObjectsPositions(cursorFollowingObject);
             }
@@ -239,7 +308,19 @@ namespace Assets.Resources_moved.UI.Cursor
                 Vector2 initialPos = GetPositionAtTime(Time.time - cursorFollowingObject.delay);
                 _followingObjectsPositions[cursorFollowingObject.delay] = initialPos;
 
-                if (cursorFollowingObject.gameObject != null) cursorFollowingObject.gameObject.transform.position = initialPos;
+                if (cursorFollowingObject.gameObject != null)
+                {
+                    var uiDoc = cursorFollowingObject.gameObject.GetComponent<UIDocument>();
+                    if (uiDoc != null)
+                    {
+                        uiDoc.rootVisualElement.style.left = initialPos.x;
+                        uiDoc.rootVisualElement.style.top = Screen.height - initialPos.y;
+                    }
+                    else
+                    {
+                        cursorFollowingObject.gameObject.transform.position = initialPos;
+                    }
+                }
             }
         }
 

@@ -1,4 +1,5 @@
-﻿using Assets.Resources_moved.UI.Cursor;
+﻿using Assets.Common.Interfaces;
+using Assets.Resources_moved.UI.Cursor;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using System;
@@ -10,40 +11,32 @@ using EventType = Assets.Resources_moved.UI.GUI.Prefabs.Slot.EventType;
 public class InventorySlotUI : SlotUI
 {
     private readonly List<InventorySlotUI> _subSlots = new();
+    private InventorySlotUI _hostSlot;
 
-    public InventorySlotUI HostSlot { get; private set; }
-    public IReadOnlyList<InventorySlotUI> SubSlots => _subSlots;
     public Vector2 GridPosition { get; }
-    public bool IsSubSlot => HostSlot != null;
-    public bool IsFree => slotItemData == null && HostSlot == null;
-    public InventoryItemData ItemData => slotItemData as InventoryItemData;
+    public bool IsSubSlot => _hostSlot != null;
+    public bool IsFree => slotItemData == null && _hostSlot == null;
+    private InventorySlotUI ResolveHost() => _hostSlot ?? this;
+    private InventoryItemData Item => ResolveHost().slotItemData as InventoryItemData;
 
     #region Setup
 
-    public InventorySlotUI(VisualElement root, Action<SlotUI, ClickType> onClick, Vector2 gridPosition) : base(root, onClick) 
+    public InventorySlotUI(VisualElement root, Action<SlotUI, ClickType> onClick, Vector2 gridPosition)
+        : base(root, onClick)
     {
         GridPosition = gridPosition;
     }
 
-    protected virtual void SetColorWithSubs(Color color)
+    private void SetColorWithSubs(Color color)
     {
-        if (IsSubSlot && HostSlot == null) SetBackgroundColor(color);
-        else if (IsSubSlot) HostSlot.SetColorWithSubs(color);
-        else {
-            SetBackgroundColor(color);
-            foreach (var sub in SubSlots) sub.SetBackgroundColor(color);
-        }
+        var host = ResolveHost();
+        host.SetBackgroundColor(color);
+        foreach (var sub in host._subSlots) sub.SetBackgroundColor(color);
     }
 
-    protected override void OnEnterEvent()
-    {
-        SetColorWithSubs(pointerEventColors[EventType.Enter]);
-    }
-
-    protected override void OnLeaveEvent()
-    {
-        SetColorWithSubs(pointerEventColors[EventType.Leave]);
-    }
+    protected override void OnEnterEvent() => SetColorWithSubs(pointerEventColors[EventType.Enter]);
+    protected override void OnLeaveEvent() => SetColorWithSubs(pointerEventColors[EventType.Leave]);
+    protected override void OnPointerUpEvent() => SetColorWithSubs(pointerEventColors[EventType.Up]);
 
     protected override void OnDownEvent()
     {
@@ -51,56 +44,116 @@ public class InventorySlotUI : SlotUI
         onClick?.Invoke(this, CursorController.Instance.CurrentClickType);
     }
 
-    protected override void OnPointerUpEvent()
+    #endregion
+
+    #region Getters
+
+    public IInventorySlotData GetInventoryItem() => Item;
+    public override IGeneralDataContainer GetItemData() => Item;
+
+    public int GetQuantity() => Item?.Quantity ?? 0;
+
+    public int GetFreeSpace()
     {
-        SetColorWithSubs(pointerEventColors[EventType.Up]);
+        var item = Item;
+        return item == null ? 0 : Mathf.Max(0, item.InventoryOptions.MaxStackSize - item.Quantity);
     }
+
+    public bool CanStackWith(IInventorySlotData other) => Item != null && Item.CanStackWith(other);
+
+    public InventorySlotUI GetHostSlot() => _hostSlot;
+    public IReadOnlyList<InventorySlotUI> GetSubSlots() => _subSlots;
 
     #endregion
 
-    #region API
+    #region Setters (логика данных + визуал счётчика всегда вместе)
 
     public void Occupy(InventoryItemData data, SlotItemUI view, IEnumerable<InventorySlotUI> subs)
     {
-        slotItemData = data;
+        if (data == null || view == null) return;
+        if (!IsFree)
+        {
+            Debug.LogWarning($"Slot {GridPosition} is already occupied");
+            return;
+        }
+
+        slotItemData = new InventoryItemData(data);
         slotItemUI = view;
-        view.ItemData = data;
-        view.Number = data.quantity;
+        view.SetItemData(slotItemData);
 
         foreach (var sub in subs)
         {
             sub.AttachTo(this);
             _subSlots.Add(sub);
         }
+
+        RefreshCounter();
     }
 
-    private void AttachTo(InventorySlotUI host)
+    public int AddQuantity(int amount)
     {
-        HostSlot = host;
-        slotItemData = host.slotItemData;
-        slotItemUI = host.slotItemUI;
+        var host = ResolveHost();
+        var item = host.Item;
+        if (item == null) return amount;
+
+        int residual = item.AddQuantity(amount);
+        host.RefreshCounter();
+        return residual;
     }
 
-    public override void ClearSlot()
+    public int TakeQuantity(int amount)
     {
-        if (HostSlot != null) { HostSlot.ClearSlot(); return; }
+        var host = ResolveHost();
+        var item = host.Item;
+        if (item == null) return 0;
 
-        foreach (var sub in _subSlots)
-        {
-            sub.HostSlot = null;
-            sub.slotItemData = null;
-            sub.slotItemUI = null;
-        }
-        _subSlots.Clear();
+        int taken = item.RemoveQuantity(amount);
+        if (item.Quantity <= 0) host.ClearSlot();
+        else host.RefreshCounter();
+        return taken;
+    }
 
-        slotItemUI?.Root.RemoveFromHierarchy();
-        slotItemUI = null;
-        slotItemData = null;
+    public void SetQuantity(int quantity)
+    {
+        var host = ResolveHost();
+        var item = host.Item;
+        if (item == null) return;
+
+        item.SetQuantity(quantity);
+        if (item.Quantity <= 0) host.ClearSlot();
+        else host.RefreshCounter();
     }
 
     public override void SetItem(SlotItemData data)
     {
-        Debug.LogWarning("Inventory slots are filled via Inventory.TryAddInventoryItem");
+        if (data == null) ClearSlot();
+        else Debug.LogWarning("Inventory slots are filled via Inventory.TryAddInventoryItem");
+    }
+
+    public override void ClearSlot()
+    {
+        var host = ResolveHost();
+        if (host != this) { host.ClearSlot(); return; }
+
+        foreach (var sub in _subSlots) sub._hostSlot = null;
+        _subSlots.Clear();
+
+        base.ClearSlot();
+    }
+
+    #endregion
+
+    #region Internals
+
+    private void AttachTo(InventorySlotUI host) => _hostSlot = host;
+
+    private void RefreshCounter()
+    {
+        var item = Item;
+        if (item == null || slotItemUI == null) return;
+
+        slotItemUI.SetNumber(item.Quantity);
+        slotItemUI.SetNumberVisible(item.Quantity > 1);
     }
 
     #endregion

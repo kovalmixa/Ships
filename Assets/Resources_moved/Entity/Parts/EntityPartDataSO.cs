@@ -20,5 +20,11 @@ namespace Assets.Entity.Parts
         InventoryOptions IInventorySlotData.InventoryOptions => _inventoryOptions;
 
         public List<ModUnit> Mods => statOptions.mods;
+
+        IReadOnlyList<ModUnit> IInventorySlotData.Mods => Mods;
+
+        public int Quantity => 1;
+
+        public bool CanStackWith(IInventorySlotData other) => other.General == General && other.Mods == Mods;
     }
 }
