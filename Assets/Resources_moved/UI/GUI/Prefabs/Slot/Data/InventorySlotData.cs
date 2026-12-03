@@ -16,6 +16,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
         public InventoryOptions InventoryOptions => inventoryOptions;
         public IReadOnlyList<ModUnit> Mods => mods;
         public int Quantity => quantity;
+        public event Action OnQuantityChanged;
 
         #region Construction
 
@@ -57,7 +58,11 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
 
         private int ClampQuantity(int value) => Mathf.Clamp(value, 0, inventoryOptions.MaxStackSize);
 
-        public void SetQuantity(int value) => quantity = ClampQuantity(value);
+        public void SetQuantity(int value)
+        {
+            quantity = ClampQuantity(value);
+            OnQuantityChanged?.Invoke();
+        }
 
         public int AddQuantity(int amount)
         {
@@ -65,6 +70,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
             int space = Mathf.Max(0, inventoryOptions.MaxStackSize - quantity);
             int added = Mathf.Min(amount, space);
             quantity += added;
+            OnQuantityChanged?.Invoke();
             return amount - added;
         }
 
@@ -73,6 +79,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
             if (amount <= 0) return 0;
             int removed = Mathf.Min(amount, quantity);
             quantity -= removed;
+            OnQuantityChanged?.Invoke();
             return removed;
         }
 

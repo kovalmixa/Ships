@@ -164,9 +164,9 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         protected virtual void OnSlotClick(SlotUI targetSlot, ClickType clickType)
         {
             var cursorItem = CursorController.Instance.CarriedInvItem;
-
             if (cursorItem == null)
             {
+                if (targetSlot.GetItemData() == null) return;
                 Vector2 targetSlotId = -Vector2.zero;
                 foreach (var id in slots.Keys)
                 {
@@ -174,8 +174,20 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                     { targetSlotId = id; break; }
                 }
                 if (targetSlotId == -Vector2.zero) return;
-                CursorController.Instance.CarriedInvItem = targetSlot.GetItemData() as InventoryItemData;
-                TryRemoveInventoryItemWithPosition(targetSlotId);
+                
+                var invTargetSlot = (targetSlot as InventorySlotUI);
+                int takeQuantity = 0, slotItemQuantity = invTargetSlot.GetQuantity();
+                if (clickType == ClickType.ShortLmb || clickType == ClickType.LongLmb) 
+                    takeQuantity = slotItemQuantity;
+                else if (clickType == ClickType.ShortRmb || clickType == ClickType.LongRmb) 
+                    takeQuantity = (slotItemQuantity + 1) / 2;
+
+                CursorController.Instance.CarriedInvItem = 
+                    new InventoryItemData(targetSlot.GetItemData() as InventoryItemData);
+                CursorController.Instance.CarriedInvItem.SetQuantity(takeQuantity);
+
+                invTargetSlot.SetQuantity(slotItemQuantity - takeQuantity);
+                if (invTargetSlot.GetQuantity() <= 0) TryRemoveInventoryItemWithPosition(targetSlotId);
                 return;
             }
 
@@ -211,24 +223,30 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             }
 
             int addQuantity = GetAddQuantity(cursorItem, clickType);
-            if (foreignItemSlotIds.Count() > 0 && stackableSlot == null)
-                if (clickType == ClickType.ShortLmb) OnForeignSlotsClick(cursorItem, foreignItemSlotIds);
-            else if (stackableSlot != null)
+            if (stackableSlot == null)
+            {
+                if (foreignItemSlotIds.Count() > 0 && clickType == ClickType.ShortLmb)
+                    OnForeignSlotsClick(cursorItem, foreignItemSlotIds);
+                else
+                {
+                    var addedItem = new InventoryItemData(cursorItem);
+                    // here can be an over filling, like stack is 16 and you are placing 17
+                    addedItem.SetQuantity(addQuantity);
+                    if (!TryPlace(targetSlotPos, addedItem)) return;
+                    cursorItem.RemoveQuantity(addQuantity);
+                }
+            }
+            else
             {
                 var invStackableSlot = stackableSlot as InventorySlotUI;
                 var invItemData = invStackableSlot.GetItemData() as InventoryItemData;
                 var residualQuantity = invItemData.AddQuantity(addQuantity);
                 cursorItem.SetQuantity(residualQuantity);
             }
-            else
-            {
-                var addedItem = new InventoryItemData(cursorItem);
-                addedItem.SetQuantity(addQuantity);
-                if (!TryPlace(targetSlotPos, addedItem)) return;
-                cursorItem.AddQuantity(-addQuantity);
-            }
 
             if (cursorItem.Quantity <= 0) CursorController.Instance.CarriedInvItem = null;
+            //Debug.Log($"Target slot quantity: {(targetSlot as InventorySlotUI).GetQuantity()}");
+            //Debug.Log($"Cursor item quantity: {cursorItem.Quantity}");
         }
 
         #endregion

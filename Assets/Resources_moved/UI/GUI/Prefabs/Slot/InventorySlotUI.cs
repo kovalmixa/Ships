@@ -16,6 +16,7 @@ public class InventorySlotUI : SlotUI
     public Vector2 GridPosition { get; }
     public bool IsSubSlot => _hostSlot != null;
     public bool IsFree => slotItemData == null && _hostSlot == null;
+
     private InventorySlotUI ResolveHost() => _hostSlot ?? this;
     private InventoryItemData Item => ResolveHost().slotItemData as InventoryItemData;
 
@@ -37,12 +38,7 @@ public class InventorySlotUI : SlotUI
     protected override void OnEnterEvent() => SetColorWithSubs(pointerEventColors[EventType.Enter]);
     protected override void OnLeaveEvent() => SetColorWithSubs(pointerEventColors[EventType.Leave]);
     protected override void OnPointerUpEvent() => SetColorWithSubs(pointerEventColors[EventType.Up]);
-
-    protected override void OnDownEvent()
-    {
-        SetColorWithSubs(pointerEventColors[EventType.Down]);
-        onClick?.Invoke(this, CursorController.Instance.CurrentClickType);
-    }
+    protected override void OnDownEvent() => SetColorWithSubs(pointerEventColors[EventType.Down]);
 
     #endregion
 
@@ -66,7 +62,7 @@ public class InventorySlotUI : SlotUI
 
     #endregion
 
-    #region Setters (логика данных + визуал счётчика всегда вместе)
+    #region Setters
 
     public void Occupy(InventoryItemData data, SlotItemUI view, IEnumerable<InventorySlotUI> subs)
     {
@@ -86,7 +82,7 @@ public class InventorySlotUI : SlotUI
             sub.AttachTo(this);
             _subSlots.Add(sub);
         }
-
+        Item.OnQuantityChanged += RefreshCounter;
         RefreshCounter();
     }
 
@@ -95,9 +91,7 @@ public class InventorySlotUI : SlotUI
         var host = ResolveHost();
         var item = host.Item;
         if (item == null) return amount;
-
         int residual = item.AddQuantity(amount);
-        host.RefreshCounter();
         return residual;
     }
 
@@ -106,10 +100,8 @@ public class InventorySlotUI : SlotUI
         var host = ResolveHost();
         var item = host.Item;
         if (item == null) return 0;
-
         int taken = item.RemoveQuantity(amount);
         if (item.Quantity <= 0) host.ClearSlot();
-        else host.RefreshCounter();
         return taken;
     }
 
@@ -121,7 +113,6 @@ public class InventorySlotUI : SlotUI
 
         item.SetQuantity(quantity);
         if (item.Quantity <= 0) host.ClearSlot();
-        else host.RefreshCounter();
     }
 
     public override void SetItem(SlotItemData data)

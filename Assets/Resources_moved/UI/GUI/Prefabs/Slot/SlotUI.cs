@@ -30,6 +30,8 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         protected Dictionary<EventType, Color> pointerEventColors = new();
         protected Action<SlotUI, ClickType> onClick;
 
+        private SlotInteractionManipulator _interaction;
+
         public readonly VisualElement root;
 
         public static SlotStyle SlotStyle => new SlotStyle();
@@ -45,10 +47,20 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
             if (backgroundImage == null) return;
 
             SetupFillColors();
-            backgroundImage.RegisterCallback<PointerEnterEvent>(evt => OnEnterEvent());
-            backgroundImage.RegisterCallback<PointerLeaveEvent>(evt => OnLeaveEvent());
-            backgroundImage.RegisterCallback<PointerDownEvent>(evt => OnDownEvent());
-            backgroundImage.RegisterCallback<PointerUpEvent>(evt => OnPointerUpEvent());
+            SetupInteraction();
+        }
+
+        private void SetupInteraction()
+        {
+            _interaction = new SlotInteractionManipulator();
+            _interaction.Entered += OnEnterEvent;
+            _interaction.Left += OnLeaveEvent;
+            _interaction.Pressed += _ => OnDownEvent();
+            _interaction.Released += _ => OnPointerUpEvent();
+            _interaction.Clicked += OnClickEvent;
+            _interaction.HoverStarted += OnHoverStartEvent;
+            _interaction.HoverEnded += OnHoverEndEvent;
+            backgroundImage.AddManipulator(_interaction);
         }
 
         protected virtual void SetupFillColors()
@@ -74,20 +86,19 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         protected virtual void OnEnterEvent() => SetBackgroundColor(pointerEventColors[EventType.Enter]);
         protected virtual void OnLeaveEvent() => SetBackgroundColor(pointerEventColors[EventType.Leave]);
-
-        protected virtual void OnDownEvent()
-        {
-            SetBackgroundColor(pointerEventColors[EventType.Down]);
-            onClick?.Invoke(this, CursorController.Instance.CurrentClickType);
-        }
-
+        protected virtual void OnDownEvent() => SetBackgroundColor(pointerEventColors[EventType.Down]);
         protected virtual void OnPointerUpEvent() => SetBackgroundColor(pointerEventColors[EventType.Up]);
+
+        protected virtual void OnClickEvent(ClickType click) => onClick?.Invoke(this, click);
+        protected virtual void OnHoverStartEvent() { }
+        protected virtual void OnHoverEndEvent() { }
 
         #endregion
 
         #region API
 
         public virtual IGeneralDataContainer GetItemData() => slotItemData;
+
         public bool HasItem() => GetItemData() != null;
 
         public virtual void SetItem(SlotItemData newItemData)

@@ -53,7 +53,7 @@ namespace Assets.Resources_moved.UI.Cursor
 
         private class CursorClickController
         {
-            private const float _longClickDelay = 0.4f;
+            private const float _longClickDelay = 0.3f;
             private float _pressStartTime;
             private MouseButton _currentButton;
 
@@ -118,9 +118,15 @@ namespace Assets.Resources_moved.UI.Cursor
             get => _slotItemUI.GetItemData() as InventoryItemData;
             set
             {
+                var oldItem = _slotItemUI.GetItemData() as InventoryItemData;
+                if (oldItem != null) oldItem.OnQuantityChanged -= UpdateCursorQuantityUI;
+
                 _slotItemUI.SetItemData(value);
+
                 if (value != null)
                 {
+                    value.OnQuantityChanged += UpdateCursorQuantityUI;
+
                     var style = _itemDocument.rootVisualElement.style;
                     var slotSize = SlotUI.SlotStyle.slotSize;
                     Vector2 invDims = value.InventoryOptions.SlotSize;
@@ -137,9 +143,7 @@ namespace Assets.Resources_moved.UI.Cursor
                     else style.translate = Translate.None();
                     _itemDocument.rootVisualElement.style.display = DisplayStyle.Flex;
 
-                    var quantity = value.Quantity;
-                    _slotItemUI.SetNumber(quantity);
-                    _slotItemUI.SetNumberVisible(quantity > 1);
+                    UpdateCursorQuantityUI();
                     SwitchCursorVisibility(false);
                 }
                 else
@@ -153,6 +157,15 @@ namespace Assets.Resources_moved.UI.Cursor
             }
         }
 
+        private void UpdateCursorQuantityUI()
+        {
+            var item = CarriedInvItem;
+            if (item == null || _slotItemUI == null) return;
+
+            var quantity = item.Quantity;
+            _slotItemUI.SetNumber(quantity);
+            _slotItemUI.SetNumberVisible(quantity > 1);
+        }
         #region Unity lifecycle
 
         protected override void Awake()
@@ -199,7 +212,6 @@ namespace Assets.Resources_moved.UI.Cursor
                 var uiDoc = obj.gameObject.GetComponent<UIDocument>();
                 if (uiDoc != null && uiDoc.rootVisualElement.panel != null)
                 {
-                    // Конвертируем экранные координаты мыши в координаты панели UI Toolkit с учетом масштаба
                     Vector2 screenPosForPanel = new Vector2(targetScreenPos.x, Screen.height - targetScreenPos.y);
                     Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(uiDoc.rootVisualElement.panel, screenPosForPanel);
 
@@ -264,6 +276,16 @@ namespace Assets.Resources_moved.UI.Cursor
 
         #region API
 
+        public static ClickType ClickTypeFromButton(int button) => button switch
+        {
+            0 => ClickType.ShortLmb,
+            1 => ClickType.ShortRmb,
+            2 => ClickType.ShortWheel,
+            _ => ClickType.None
+        };
+
+        #region Cursor texture
+
         public void SwitchCursorVisibility(bool isShowing) => UnityEngine.Cursor.visible = isShowing;
 
         public void SetCursorByType(CursorType type) => SetCursorTexture(_cursorTextures?.FirstOrDefault(x => x.type == type));
@@ -273,6 +295,8 @@ namespace Assets.Resources_moved.UI.Cursor
             if (typeTexture != null) UnityEngine.Cursor.SetCursor(typeTexture.texture, typeTexture.offset, CursorMode.Auto);
             else UnityEngine.Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         }
+
+        #endregion
 
         #region Cursor following object
 
@@ -316,10 +340,7 @@ namespace Assets.Resources_moved.UI.Cursor
                         uiDoc.rootVisualElement.style.left = initialPos.x;
                         uiDoc.rootVisualElement.style.top = Screen.height - initialPos.y;
                     }
-                    else
-                    {
-                        cursorFollowingObject.gameObject.transform.position = initialPos;
-                    }
+                    else cursorFollowingObject.gameObject.transform.position = initialPos;
                 }
             }
         }
