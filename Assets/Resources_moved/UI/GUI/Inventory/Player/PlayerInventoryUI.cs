@@ -37,7 +37,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory.Player
 
         #region API
 
-        public Dictionary<Vector2, InventoryItemData> GetInventoryItems() => _inventory.GetInventoryItemsData();
+        public Dictionary<Vector2Int, InventoryItemData> GetInventoryItems() => _inventory.GetInventoryItemsData();
 
         public bool TryAddItem(InventoryItemData itemData) => _inventory.TryAddInventoryItem(itemData);
 

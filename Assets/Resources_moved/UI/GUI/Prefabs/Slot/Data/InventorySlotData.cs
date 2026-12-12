@@ -1,4 +1,5 @@
 using Assets.Entity.StatMods;
+using Assets.Global.Enums;
 using Assets.Resources_moved.Common.ContainerComponents;
 using System;
 using System.Collections.Generic;
@@ -9,13 +10,16 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
     [Serializable]
     public class InventoryItemData : SlotItemData, IInventorySlotData
     {
-        [SerializeField] private InventoryOptions inventoryOptions;
-        [SerializeField] private List<ModUnit> mods = new();
-        [SerializeField] private int quantity;
+        [SerializeField] private InventoryOptions _inventoryOptions;
+        [SerializeField] private List<ModUnit> _mods = new();
+        [SerializeField] private ItemRarity _rarity;
+        [SerializeField] private int _quantity;
 
-        public InventoryOptions InventoryOptions => inventoryOptions;
-        public IReadOnlyList<ModUnit> Mods => mods;
-        public int Quantity => quantity;
+        public InventoryOptions InventoryOptions => _inventoryOptions;
+        public IReadOnlyList<ModUnit> Mods => _mods;
+        public ItemRarity Rarity => _rarity;
+        public int Quantity => _quantity;
+
         public event Action OnQuantityChanged;
 
         #region Construction
@@ -23,16 +27,17 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
         public InventoryItemData() { }
 
         public InventoryItemData(GeneralOptions general, InventoryOptions options,
-            IEnumerable<ModUnit> mods = null, int quantity = 1) : base(general)
+            IEnumerable<ModUnit> mods = null, ItemRarity rarity = ItemRarity.Common, int quantity = 1) : base(general)
         {
-            inventoryOptions = options;
+            _inventoryOptions = options;
             if (mods != null)
-                foreach (var mod in mods) this.mods.Add(new ModUnit(mod));
-            this.quantity = ClampQuantity(quantity);
+                foreach (var mod in mods) _mods.Add(new ModUnit(mod));
+            _quantity = ClampQuantity(quantity);
+            _rarity = rarity;
         }
 
         public InventoryItemData(InventoryItemData other)
-            : this(Require(other).General, other.inventoryOptions, other.mods, other.quantity) { }
+            : this(Require(other).General, other._inventoryOptions, other._mods, other._rarity, other._quantity) { }
 
         private static InventoryItemData Require(InventoryItemData other)
             => other ?? throw new ArgumentNullException(nameof(other));
@@ -43,8 +48,8 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
         {
             if (other == null) return false;
             if (General.nameId != other.General.nameId) return false;
-            if (!inventoryOptions.Equals(other.InventoryOptions)) return false;
-            return AreModsEqual(mods, other.Mods);
+            if (!_inventoryOptions.Equals(other.InventoryOptions)) return false;
+            return AreModsEqual(_mods, other.Mods);
         }
 
         private static bool AreModsEqual(IReadOnlyList<ModUnit> a, IReadOnlyList<ModUnit> b)
@@ -56,20 +61,20 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
 
         #region Quantity mutators
 
-        private int ClampQuantity(int value) => Mathf.Clamp(value, 0, inventoryOptions.MaxStackSize);
+        private int ClampQuantity(int value) => Mathf.Clamp(value, 0, _inventoryOptions.MaxStackSize);
 
         public void SetQuantity(int value)
         {
-            quantity = ClampQuantity(value);
+            _quantity = ClampQuantity(value);
             OnQuantityChanged?.Invoke();
         }
 
         public int AddQuantity(int amount)
         {
             if (amount <= 0) return 0;
-            int space = Mathf.Max(0, inventoryOptions.MaxStackSize - quantity);
+            int space = Mathf.Max(0, _inventoryOptions.MaxStackSize - _quantity);
             int added = Mathf.Min(amount, space);
-            quantity += added;
+            _quantity += added;
             OnQuantityChanged?.Invoke();
             return amount - added;
         }
@@ -77,8 +82,8 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data
         public int RemoveQuantity(int amount)
         {
             if (amount <= 0) return 0;
-            int removed = Mathf.Min(amount, quantity);
-            quantity -= removed;
+            int removed = Mathf.Min(amount, _quantity);
+            _quantity -= removed;
             OnQuantityChanged?.Invoke();
             return removed;
         }

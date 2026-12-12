@@ -15,6 +15,27 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
     [Serializable]
     public class Inventory
     {
+        protected readonly struct CursorTargetSlotData
+        {
+            public readonly Vector2Int cursorItemSize;
+            public readonly InventorySlotUI inventorySlot;
+            public readonly Vector2Int targetSlotPos;
+            public readonly Vector2Int slotOffset;
+            public readonly Vector2Int cornerSlotPos;
+
+            public CursorTargetSlotData(InventoryItemData cursorItem, object targetSlot)
+            {
+                cursorItemSize = cursorItem == null ? Vector2Int.one : cursorItem.InventoryOptions.SlotSize;
+                inventorySlot = targetSlot as InventorySlotUI;
+                targetSlotPos = inventorySlot != null ? Vector2Int.RoundToInt(inventorySlot.GridPosition) : Vector2Int.zero;
+                slotOffset = new Vector2Int(cursorItemSize.x / 2, cursorItemSize.y / 2);
+                cornerSlotPos = new Vector2Int(
+                    Mathf.Max(0, targetSlotPos.x - slotOffset.x),
+                    Mathf.Max(0, targetSlotPos.y - slotOffset.y)
+                );
+            }
+        }
+
         [Header("Slot options")]
         [SerializeField] private int _gridWidth = 5;
         [SerializeField] private int _gridHeight = 4;
@@ -26,9 +47,8 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         private VisualElement _itemsContainer;
         private Label _inventoryLabel;
 
-        protected Dictionary<Vector2, InventorySlotUI> slots = new();
+        protected Dictionary<Vector2Int, InventorySlotUI> slots = new();
 
-        
         #region Setup
 
         public async UniTask SetupAsync(VisualElement root)
@@ -60,8 +80,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             }
         }
 
-        public async UniTask BuildInventoryAsync(int columns, int rows, 
-            CancellationToken cancellationToken = default)
+        public async UniTask BuildInventoryAsync(int columns, int rows, CancellationToken cancellationToken = default)
         {
             slots.Clear();
             _slotsContainer.Clear();
@@ -69,12 +88,12 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
             var style = InventorySlotUI.SlotStyle;
             float totalSlotWidth = style.TotalSlotWidth;
-            PaddingVector inventroyVePadding = new PaddingVector(_containersVe);
+            PaddingVector inventoryVePadding = new PaddingVector(_containersVe);
             float gridWidth = (totalSlotWidth * columns) + (style.slotMargin * (columns - 1));
             float gridHeight = (totalSlotWidth * rows) + (style.slotMargin * (rows - 1));
 
-            var slotContainerWidth = gridWidth + inventroyVePadding.Left + inventroyVePadding.Right;
-            var slotContainerHeight = gridHeight + inventroyVePadding.Top + inventroyVePadding.Bottom;
+            var slotContainerWidth = gridWidth + inventoryVePadding.Left + inventoryVePadding.Right;
+            var slotContainerHeight = gridHeight + inventoryVePadding.Top + inventoryVePadding.Bottom;
             _containersVe.style.width = slotContainerWidth;
             _containersVe.style.height = slotContainerHeight;
 
@@ -89,9 +108,17 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 _slotsContainer.Add(slotVe);
 
                 var slotElement = slotVe.Q<VisualElement>("SlotRoot") ?? slotVe.Q<VisualElement>();
-                var slot = new InventorySlotUI(slotElement, OnSlotClick, new Vector2(x, y));
+                var gridPos = new Vector2Int(x, y);
 
-                slots.Add(slot.GridPosition, slot);
+                SlotCallbacks callbacks = new SlotCallbacks()
+                {
+                    OnEnter = OnSlotEnter,
+                    OnClick = OnSlotClick,
+                    UseDefaultHighlight = false
+                };
+                
+                var slot = new InventorySlotUI(slotElement, callbacks, gridPos);
+                slots.Add(gridPos, slot);
             }
 
             await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
@@ -103,7 +130,48 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             _slotPadding += new PaddingVector(_slotsContainer) + new MarginVector(_slotsContainer);
         }
 
-        #region OnSlotClick
+        #region Mouse events
+
+        protected virtual void ClearSlotsSelectionColors()
+        {
+            foreach (var slot in slots) slot.Value.UnsetHighlightColor();
+        }
+
+        protected virtual void OnSlotEnter(SlotUI targetSlot)
+        {
+            var cursorItem = CursorController.Instance.CarriedInvItem;
+
+            ClearSlotsSelectionColors();
+            var ctsd = new CursorTargetSlotData(cursorItem, targetSlot);
+
+            List<Vector2Int> slotIdsInSector = new();
+            for (int y = 0; y < ctsd.cursorItemSize.y; y++)
+            {
+                for (int x = 0; x < ctsd.cursorItemSize.x; x++)
+                {
+                    var tmpSlotIdx = new Vector2Int(ctsd.cornerSlotPos.x + x, ctsd.cornerSlotPos.y + y);
+                    if (slots.TryGetValue(tmpSlotIdx, out var slot)) slotIdsInSector.Add(tmpSlotIdx);
+                }
+            }
+
+            List<Vector2Int> itemSlotIdsInSector = new();
+            foreach (var slotId in slotIdsInSector)
+                if (!slots[slotId].IsFree) itemSlotIdsInSector.Add(slotId);
+
+            var selectionColor = CursorController.Instance.CarriedInvItem == null ? Color.white 
+                : itemSlotIdsInSector.Count == 0 ? Color.green
+                : itemSlotIdsInSector.Count == 1 ? Color.blue : Color.red;
+
+            foreach (var slotId in slotIdsInSector)
+            {
+                var slot = slots[slotId];
+                if (slot.IsSubSlot) slot = slot.GetHostSlot();
+                slot.SetHighlightColor(selectionColor);
+                slot.SetHighlightRatio(0.3f);
+            }
+        }
+
+        #region On click
 
         protected virtual int GetAddQuantity(InventoryItemData cursorItem, ClickType clickType)
         {
@@ -111,54 +179,54 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             switch (clickType)
             {
                 case ClickType.ShortLmb:
-                    {
-                        addQuantity = cursorItem.Quantity;
-                        break;
-                    }
+                    addQuantity = cursorItem.Quantity;
+                    break;
                 case ClickType.ShortRmb:
-                    {
-                        addQuantity = 1;
-                        break;
-                    }
+                    addQuantity = 1;
+                    break;
                 case ClickType.LongRmb:
-                    {
-                        break;
-                    }
+                    break;
             }
             return addQuantity;
         }
 
-        protected virtual void OnForeignSlotsClick(InventoryItemData cursorItem, IEnumerable<Vector2> foreignItemSlotIds)
+        protected virtual void OnForeignSlotsClick(InventoryItemData cursorItem, IEnumerable<Vector2Int> foreignItemSlotIds)
         {
             bool canPlaceChange = false;
-            Vector2 placeableSlotId = -Vector2.one;
+            Vector2Int placeableSlotId = -Vector2Int.one;
             var cis = cursorItem.InventoryOptions.SlotSize;
+
             foreach (var id in foreignItemSlotIds)
             {
-                var slot = slots[id];
+                if (!slots.TryGetValue(id, out var slot)) continue;
                 var invItemData = slot.GetItemData() as InventoryItemData;
-                if (invItemData != null) continue;
+                if (invItemData == null) continue;
+
                 var sis = invItemData.InventoryOptions.SlotSize;
                 if (sis.x >= cis.x && sis.y >= cis.y)
                 {
-                    if (placeableSlotId == -Vector2.one)
+                    if (placeableSlotId == -Vector2Int.one)
                     {
                         placeableSlotId = id;
                         canPlaceChange = true;
                     }
-                    else canPlaceChange = false;
+                    else
+                    {
+                        canPlaceChange = false;
+                    }
                 }
             }
 
             if (!canPlaceChange)
             {
-                //reaction on error to place
+                // reaction on error to place
                 return;
             }
 
-            var tmpItemData = slots[placeableSlotId].GetItemData();
+            var tmpItemData = slots[placeableSlotId].GetItemData() as InventoryItemData;
+            TryRemoveInventoryItemWithPosition(placeableSlotId);
             TryPlace(placeableSlotId, cursorItem);
-            cursorItem = tmpItemData as InventoryItemData;
+            CursorController.Instance.CarriedInvItem = tmpItemData;
         }
 
         protected virtual void OnSlotClick(SlotUI targetSlot, ClickType clickType)
@@ -167,91 +235,89 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             if (cursorItem == null)
             {
                 if (targetSlot.GetItemData() == null) return;
-                Vector2 targetSlotId = -Vector2.zero;
-                foreach (var id in slots.Keys)
+
+                Vector2Int targetSlotId = -Vector2Int.one;
+                foreach (var pair in slots)
                 {
-                    if (slots[id] == targetSlot)
-                    { targetSlotId = id; break; }
+                    if (pair.Value == targetSlot)
+                    {
+                        targetSlotId = pair.Key;
+                        break;
+                    }
                 }
-                if (targetSlotId == -Vector2.zero) return;
-                
-                var invTargetSlot = (targetSlot as InventorySlotUI);
-                int takeQuantity = 0, slotItemQuantity = invTargetSlot.GetQuantity();
-                if (clickType == ClickType.ShortLmb || clickType == ClickType.LongLmb) 
+                if (targetSlotId == -Vector2Int.one) return;
+
+                var invTargetSlot = targetSlot as InventorySlotUI;
+                if (invTargetSlot == null) return;
+
+                int takeQuantity = 0;
+                int slotItemQuantity = invTargetSlot.GetQuantity();
+                if (clickType == ClickType.ShortLmb || clickType == ClickType.LongLmb)
                     takeQuantity = slotItemQuantity;
-                else if (clickType == ClickType.ShortRmb || clickType == ClickType.LongRmb) 
+                else if (clickType == ClickType.ShortRmb || clickType == ClickType.LongRmb)
                     takeQuantity = (slotItemQuantity + 1) / 2;
 
-                CursorController.Instance.CarriedInvItem = 
+                CursorController.Instance.CarriedInvItem =
                     new InventoryItemData(targetSlot.GetItemData() as InventoryItemData);
                 CursorController.Instance.CarriedInvItem.SetQuantity(takeQuantity);
 
                 invTargetSlot.SetQuantity(slotItemQuantity - takeQuantity);
-                if (invTargetSlot.GetQuantity() <= 0) TryRemoveInventoryItemWithPosition(targetSlotId);
+                if (invTargetSlot.GetQuantity() <= 0)
+                    TryRemoveInventoryItemWithPosition(targetSlotId);
                 return;
             }
 
-            var cursorItemSize = cursorItem.InventoryOptions.SlotSize;
-            var inventorySlot = targetSlot as InventorySlotUI;
-            var targetSlotPos = inventorySlot.GridPosition;
-            var slotOffset = new Vector2((int)(cursorItemSize.x / 2), (int)(cursorItemSize.y / 2));
-            var cornenSlotPos = targetSlotPos - slotOffset;
-
-            if (cornenSlotPos.x < 0) cornenSlotPos.x = 0;
-            if (cornenSlotPos.y < 0) cornenSlotPos.y = 0;
-
-            List<Vector2> slotIdsInSector = new();
-            for (int i = 0; i < cursorItemSize.y; i++)
+            var ctsd = new CursorTargetSlotData(cursorItem, targetSlot);
+            List<Vector2Int> itemSlotsIdsInSector = new();
+            for (int y = 0; y < ctsd.cursorItemSize.y; y++)
             {
-                for (int j = 0; j < cursorItemSize.x; j++)
+                for (int x = 0; x < ctsd.cursorItemSize.x; x++)
                 {
-                    var tmpSlotIdx = new Vector2(cornenSlotPos.x + j, cornenSlotPos.y + i);
-                    if (slots.TryGetValue(tmpSlotIdx, out var slot) && slot.GetItemData() != null)
-                        slotIdsInSector.Add(tmpSlotIdx);
+                    var tmpSlotIdx = new Vector2Int(ctsd.cornerSlotPos.x + x, ctsd.cornerSlotPos.y + y);
+                    if (slots.TryGetValue(tmpSlotIdx, out var slot) && !slot.IsFree) itemSlotsIdsInSector.Add(tmpSlotIdx);
                 }
             }
 
             InventorySlotUI stackableSlot = null;
-            List<Vector2> foreignItemSlotIds = new();
-            foreach (var id in slotIdsInSector)
+            List<Vector2Int> foreignItemSlotIds = new();
+            foreach (var id in itemSlotsIdsInSector)
             {
                 var slot = slots[id];
                 var inventoryItem = slot.GetItemData() as InventoryItemData;
                 if (inventoryItem != null && inventoryItem.CanStackWith(cursorItem))
                     stackableSlot = slot;
-                else foreignItemSlotIds.Add(id);
+                else
+                    foreignItemSlotIds.Add(id);
             }
 
             int addQuantity = GetAddQuantity(cursorItem, clickType);
             if (stackableSlot == null)
             {
-                if (foreignItemSlotIds.Count() > 0 && clickType == ClickType.ShortLmb)
+                if (foreignItemSlotIds.Count > 0 && clickType == ClickType.ShortLmb)
                     OnForeignSlotsClick(cursorItem, foreignItemSlotIds);
                 else
                 {
                     var addedItem = new InventoryItemData(cursorItem);
-                    // here can be an over filling, like stack is 16 and you are placing 17
                     addedItem.SetQuantity(addQuantity);
-                    if (!TryPlace(targetSlotPos, addedItem)) return;
+                    if (!TryPlace(ctsd.targetSlotPos, addedItem)) return;
                     cursorItem.RemoveQuantity(addQuantity);
                 }
             }
             else
             {
-                var invStackableSlot = stackableSlot as InventorySlotUI;
-                var invItemData = invStackableSlot.GetItemData() as InventoryItemData;
+                var invItemData = stackableSlot.GetItemData() as InventoryItemData;
                 var residualQuantity = invItemData.AddQuantity(addQuantity);
                 cursorItem.SetQuantity(residualQuantity);
             }
 
             if (cursorItem.Quantity <= 0) CursorController.Instance.CarriedInvItem = null;
-            //Debug.Log($"Target slot quantity: {(targetSlot as InventorySlotUI).GetQuantity()}");
-            //Debug.Log($"Cursor item quantity: {cursorItem.Quantity}");
         }
 
         #endregion
 
-        public void SetupInventoryItems(Dictionary<Vector2, InventoryItemData> itemsDict)
+        #endregion
+
+        public void SetupInventoryItems(Dictionary<Vector2Int, InventoryItemData> itemsDict)
         {
             RemoveAllItems();
             foreach (var kpv in itemsDict)
@@ -267,9 +333,9 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         public void SetName(string name) => _inventoryLabel.text = name;
 
-        public Dictionary<Vector2, InventoryItemData> GetInventoryItemsData()
+        public Dictionary<Vector2Int, InventoryItemData> GetInventoryItemsData()
         {
-            Dictionary<Vector2, InventoryItemData> items = new();
+            Dictionary<Vector2Int, InventoryItemData> items = new();
             foreach (var slot in slots)
             {
                 var slotUI = slot.Value;
@@ -281,7 +347,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         #region Add item object
 
-        public bool TryAddInventoryItem(Vector2 position, InventoryItemData data)
+        public bool TryAddInventoryItem(Vector2Int position, InventoryItemData data)
         {
             if (data == null || !slots.TryGetValue(position, out var slot)) return false;
 
@@ -294,6 +360,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         {
             foreach (var pos in slots.Keys)
                 if (slots[pos].IsFree && TryPlace(pos, data)) return true;
+
             var amount = data.Quantity;
             foreach (var slot in slots.Values)
             {
@@ -304,7 +371,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 }
             }
 
-            //logic for placing item in a world
+            // logic for placing item in a world
             return false;
         }
 
@@ -316,22 +383,22 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             return (host.GetItemData() as InventoryItemData).AddQuantity(data.Quantity);
         }
 
-        private bool TryPlace(Vector2 start, InventoryItemData data)
+        private bool TryPlace(Vector2Int start, InventoryItemData data)
         {
             if (!TryGetFootprint(start, data, out var cells)) return false;
 
             var size = data.InventoryOptions.SlotSize;
-            var view = CreateItemView(start, (int)size.x, (int)size.y);
+            var view = CreateItemView(start, size.x, size.y);
             _itemsContainer.Add(view.Root);
             cells[0].Occupy(data, view, cells.Skip(1));
             return true;
         }
 
-        private bool TryGetFootprint(Vector2 start, InventoryItemData data, out List<InventorySlotUI> cells)
+        private bool TryGetFootprint(Vector2Int start, InventoryItemData data, out List<InventorySlotUI> cells)
         {
             cells = new List<InventorySlotUI>();
-            int cols = (int)data.InventoryOptions.SlotSize.x;
-            int rows = (int)data.InventoryOptions.SlotSize.y;
+            int cols = data.InventoryOptions.SlotSize.x;
+            int rows = data.InventoryOptions.SlotSize.y;
 
             if (cols <= 0 || rows <= 0)
             {
@@ -340,23 +407,24 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             }
 
             for (int y = 0; y < rows; y++)
+            {
                 for (int x = 0; x < cols; x++)
                 {
-                    var pos = new Vector2(start.x + x, start.y + y);
+                    var pos = new Vector2Int(start.x + x, start.y + y);
                     if (!slots.TryGetValue(pos, out var s) || !s.IsFree) return false;
                     cells.Add(s);
                 }
+            }
             return true;
         }
 
-        private SlotItemUI CreateItemView(Vector2 start, int cols, int rows)
+        private SlotItemUI CreateItemView(Vector2Int start, int cols, int rows)
         {
             var style = InventorySlotUI.SlotStyle;
 
             float total = style.TotalSlotWidth;
             float margin = style.slotMargin;
             var view = new SlotItemUI(slotItemPrefab.CloneTree());
-            Vector2 localPos = _slotsContainer.WorldToLocal(slots[start].root.localBound.position);
 
             float posX = (start.x * total) + _slotPadding.Left;
             float posY = (start.y * total) + _slotPadding.Top;
@@ -376,7 +444,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             foreach (var slot in slots)
             {
                 var invItemData = slot.Value.GetItemData() as InventoryItemData;
-                if (invItemData.CanStackWith(data))
+                if (invItemData != null && invItemData.CanStackWith(data))
                 {
                     slot.Value.SetItem(null);
                     return true;
@@ -385,7 +453,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             return false;
         }
 
-        public bool TryRemoveInventoryItemWithPosition(Vector2 position)
+        public bool TryRemoveInventoryItemWithPosition(Vector2Int position)
         {
             if (!slots.TryGetValue(position, out var slot) || slot.IsFree) return false;
             slot.ClearSlot();

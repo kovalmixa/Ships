@@ -8,7 +8,7 @@ namespace Assets.Global.SceneHandlers.GameSession
     [Serializable]
     public struct InventorySlotDataSer
     {
-        public Vector2 position;
+        public Vector2Int position;
         public string itemId;
         public int quantity;
     }

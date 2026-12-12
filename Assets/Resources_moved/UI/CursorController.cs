@@ -122,6 +122,7 @@ namespace Assets.Resources_moved.UI.Cursor
                 if (oldItem != null) oldItem.OnQuantityChanged -= UpdateCursorQuantityUI;
 
                 _slotItemUI.SetItemData(value);
+                _slotItemUI.SetBackgroundVisibility(false);
 
                 if (value != null)
                 {

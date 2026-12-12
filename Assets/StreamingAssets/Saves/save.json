@@ -14,23 +14,23 @@
     ]
   },
   "respawnPosition": {
-    "x": 0.0,
-    "y": 0.0
+    "x": 0,
+    "y": 0
   },
   "locationName": "MainScene",
   "inventoryItems": [
     {
       "position": {
-        "x": 0.0,
-        "y": 0.0
+        "x": 0,
+        "y": 0
       },
       "itemId": "none_smallPatrolBoat",
       "quantity": 1
     },
     {
       "position": {
-        "x": 1.0,
-        "y": 0.0
+        "x": 1,
+        "y": 0
       },
       "itemId": "ger_mg45",
       "quantity": 2

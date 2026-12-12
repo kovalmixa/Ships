@@ -1,17 +1,16 @@
 ﻿using Assets.Common.Interfaces;
-using Assets.Resources_moved.UI.Cursor;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
-using EventType = Assets.Resources_moved.UI.GUI.Prefabs.Slot.EventType;
 
 public class InventorySlotUI : SlotUI
 {
     private readonly List<InventorySlotUI> _subSlots = new();
     private InventorySlotUI _hostSlot;
+
+    private SlotItemUI _itemView;
 
     public Vector2 GridPosition { get; }
     public bool IsSubSlot => _hostSlot != null;
@@ -22,23 +21,12 @@ public class InventorySlotUI : SlotUI
 
     #region Setup
 
-    public InventorySlotUI(VisualElement root, Action<SlotUI, ClickType> onClick, Vector2 gridPosition)
-        : base(root, onClick)
+    public InventorySlotUI(VisualElement root, SlotCallbacks callbacks, Vector2 gridPosition) : base(root, callbacks)
     {
         GridPosition = gridPosition;
     }
 
-    private void SetColorWithSubs(Color color)
-    {
-        var host = ResolveHost();
-        host.SetBackgroundColor(color);
-        foreach (var sub in host._subSlots) sub.SetBackgroundColor(color);
-    }
-
-    protected override void OnEnterEvent() => SetColorWithSubs(pointerEventColors[EventType.Enter]);
-    protected override void OnLeaveEvent() => SetColorWithSubs(pointerEventColors[EventType.Leave]);
-    protected override void OnPointerUpEvent() => SetColorWithSubs(pointerEventColors[EventType.Up]);
-    protected override void OnDownEvent() => SetColorWithSubs(pointerEventColors[EventType.Down]);
+    protected override SlotItemUI GetActiveView() => ResolveHost()._itemView ?? slotItemUI;
 
     #endregion
 
@@ -74,14 +62,18 @@ public class InventorySlotUI : SlotUI
         }
 
         slotItemData = new InventoryItemData(data);
-        slotItemUI = view;
+        _itemView = view;
         view.SetItemData(slotItemData);
+        view.UnsetHighlightColor();
 
+        slotItemUI?.UnsetHighlightColor();
         foreach (var sub in subs)
         {
             sub.AttachTo(this);
+            sub.slotItemUI?.UnsetHighlightColor();
             _subSlots.Add(sub);
         }
+
         Item.OnQuantityChanged += RefreshCounter;
         RefreshCounter();
     }
@@ -91,8 +83,7 @@ public class InventorySlotUI : SlotUI
         var host = ResolveHost();
         var item = host.Item;
         if (item == null) return amount;
-        int residual = item.AddQuantity(amount);
-        return residual;
+        return item.AddQuantity(amount);
     }
 
     public int TakeQuantity(int amount)
@@ -126,9 +117,18 @@ public class InventorySlotUI : SlotUI
         var host = ResolveHost();
         if (host != this) { host.ClearSlot(); return; }
 
-        foreach (var sub in _subSlots) sub._hostSlot = null;
-        _subSlots.Clear();
+        if (Item != null) Item.OnQuantityChanged -= RefreshCounter;
 
+        foreach (var sub in _subSlots)
+        {
+            sub._hostSlot = null;
+            sub.slotItemUI?.UnsetHighlightColor();
+        }
+        _subSlots.Clear();
+        _itemView?.Detach();
+        _itemView = null;
+
+        slotItemUI?.UnsetHighlightColor();
         base.ClearSlot();
     }
 
@@ -141,10 +141,10 @@ public class InventorySlotUI : SlotUI
     private void RefreshCounter()
     {
         var item = Item;
-        if (item == null || slotItemUI == null) return;
+        if (item == null || _itemView == null) return;
 
-        slotItemUI.SetNumber(item.Quantity);
-        slotItemUI.SetNumberVisible(item.Quantity > 1);
+        _itemView.SetNumber(item.Quantity);
+        _itemView.SetNumberVisible(item.Quantity > 1);
     }
 
     #endregion

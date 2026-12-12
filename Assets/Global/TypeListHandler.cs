@@ -1,6 +1,7 @@
 ﻿using Assets.Entity.Equipment;
 using Assets.Entity.StatMods;
 using Assets.Global.Enums;
+using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using GameplayActions;
 using System;
 using System.Collections.Generic;
@@ -92,6 +93,20 @@ namespace Assets.Global.Enums
     public enum SizeType
     {
         None, S, M, L, XL, XXL, X
+    }
+
+    public enum ItemRarity
+    {
+        Common = 0,
+        UnCommon = 1,
+        Rare = 2,
+        SuperRare = 3,
+        Epic = 4,
+        Legendary = 5,
+        SuperLegendary = 6,
+        Set = 7,
+        Special = 8,
+        Quest = 9
     }
 
     public enum SortingLayerType
@@ -321,6 +336,32 @@ namespace Assets.Global
             float elementCrit = elementCritQuantity * critMult;
             return elementCrit;
         }
+    }
+
+    public static class ItemRarityHandler
+    {
+        public static readonly IReadOnlyDictionary<ItemRarity, Color> Map = new Dictionary<ItemRarity, Color>
+    {
+        { ItemRarity.Common,         new Color(0.55f, 0.55f, 0.55f) }, // Серый
+        { ItemRarity.UnCommon,       new Color(1.00f, 0.90f, 0.10f) }, // Жёлтый
+        { ItemRarity.Rare,           new Color(0.15f, 0.80f, 0.30f) }, // Зелёный
+        { ItemRarity.SuperRare,      new Color(0.15f, 0.65f, 1.00f) }, // Голубой
+        { ItemRarity.Epic,           new Color(0.62f, 0.22f, 0.88f) }, // Фиолетовый
+        { ItemRarity.Legendary,      new Color(1.00f, 0.52f, 0.08f) }, // Оранжевый
+        { ItemRarity.SuperLegendary, new Color(0.92f, 0.14f, 0.18f) }, // Красный
+        { ItemRarity.Set,            new Color(0.22f, 0.25f, 0.85f) }, // Тёмно-синий / индиго
+        { ItemRarity.Special,        new Color(0.05f, 0.78f, 0.98f) }, // Ярко-голубой / циан
+        { ItemRarity.Quest,          new Color(1.00f, 0.28f, 0.68f) }  // Розовый
+    };
+
+        public static Color GetColor(this ItemRarity rarity) =>
+            Map.TryGetValue(rarity, out var color) ? color : Color.white;
+
+        public static ItemRarity GetRarity(IInventorySlotData data)
+        {
+            return ItemRarity.Common;
+            //logic for dynamic rarity identification by quality and quantity of mods
+        } 
     }
 
     public static class LayersHandler

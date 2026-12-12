@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Assets.Common.Interfaces;
 using Assets.Global.FileGlobal;
-using Assets.Global.Math;
 using Assets.Resources_moved.UI.Cursor;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
@@ -21,14 +20,35 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
     public enum EventType { Enter, Leave, Down, Up }
 
+    public struct SlotCallbacks
+    {
+        public Action<SlotUI, ClickType> OnClick { get; set; }
+        public Action<SlotUI> OnEnter { get; set; }
+        public Action<SlotUI> OnLeave { get; set; }
+        public Action<SlotUI> OnDown { get; set; }
+        public Action<SlotUI> OnUp { get; set; }
+        public Action<SlotUI> OnHoverStart { get; set; }
+        public Action<SlotUI> OnHoverEnd { get; set; }
+
+        private bool _disableDefaultHighlight;
+
+        public bool UseDefaultHighlight
+        {
+            get => !_disableDefaultHighlight;
+            set => _disableDefaultHighlight = !value;
+        }
+    }
+
     public class SlotUI
     {
+        private const float DefaultHighlightStrength = 0.3f;
+
         protected Image backgroundImage;
         protected VisualTreeAsset slotItemPrefab;
         protected SlotItemData slotItemData;
         protected SlotItemUI slotItemUI;
-        protected Dictionary<EventType, Color> pointerEventColors = new();
-        protected Action<SlotUI, ClickType> onClick;
+        protected Dictionary<EventType, float> pointerEventLightenAmounts = new();
+        protected SlotCallbacks callbacks;
 
         private SlotInteractionManipulator _interaction;
 
@@ -38,12 +58,15 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         #region Setup
 
-        public SlotUI(VisualElement root, Action<SlotUI, ClickType> onClick)
+        public SlotUI(VisualElement root, SlotCallbacks callbacks = default)
         {
             this.root = root;
-            this.onClick = onClick;
+            this.callbacks = callbacks;
 
             backgroundImage = this.root.Q<Image>("BackgroundImage");
+            SpawnSlotItemUI();
+            ResetSlotItemVisual();
+
             if (backgroundImage == null) return;
 
             SetupFillColors();
@@ -65,37 +88,53 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         protected virtual void SetupFillColors()
         {
-            var enterColor = ColorHandler.LightUpColor(SlotStyle.slotBackgroundColor, 0.7f);
-            var downColor = ColorHandler.LightUpColor(SlotStyle.slotBackgroundColor, 1f);
-            var leaveColor = SlotStyle.slotBackgroundColor;
-            var upColor = enterColor;
+            const float enterLighten = 0.7f;
+            const float downLighten = 1f;
+            const float leaveLighten = 0f;
+            const float upLighten = enterLighten;
 
-            SetupEventCollorFill(EventType.Enter, enterColor);
-            SetupEventCollorFill(EventType.Leave, leaveColor);
-            SetupEventCollorFill(EventType.Down, downColor);
-            SetupEventCollorFill(EventType.Up, upColor);
+            SetupEventLighten(EventType.Enter, enterLighten);
+            SetupEventLighten(EventType.Leave, leaveLighten);
+            SetupEventLighten(EventType.Down, downLighten);
+            SetupEventLighten(EventType.Up, upLighten);
         }
 
-        private void SetupEventCollorFill(EventType type, Color color) => pointerEventColors[type] = color;
+        private void SetupEventLighten(EventType type, float lightenAmount) =>
+            pointerEventLightenAmounts[type] = lightenAmount;
 
-        protected virtual void SetBackgroundColor(Color newColor)
+        protected virtual void OnEnterEvent()
         {
-            if (backgroundImage == null) return;
-            backgroundImage.style.backgroundColor = newColor;
+            callbacks.OnEnter?.Invoke(this);
+            ApplyDefaultHighlight(EventType.Enter);
         }
 
-        protected virtual void OnEnterEvent() => SetBackgroundColor(pointerEventColors[EventType.Enter]);
-        protected virtual void OnLeaveEvent() => SetBackgroundColor(pointerEventColors[EventType.Leave]);
-        protected virtual void OnDownEvent() => SetBackgroundColor(pointerEventColors[EventType.Down]);
-        protected virtual void OnPointerUpEvent() => SetBackgroundColor(pointerEventColors[EventType.Up]);
+        protected virtual void OnLeaveEvent()
+        {
+            callbacks.OnLeave?.Invoke(this);
+            ApplyDefaultHighlight(EventType.Leave);
+        }
 
-        protected virtual void OnClickEvent(ClickType click) => onClick?.Invoke(this, click);
-        protected virtual void OnHoverStartEvent() { }
-        protected virtual void OnHoverEndEvent() { }
+        protected virtual void OnDownEvent()
+        {
+            callbacks.OnDown?.Invoke(this);
+            ApplyDefaultHighlight(EventType.Down);
+        }
+
+        protected virtual void OnPointerUpEvent()
+        {
+            callbacks.OnUp?.Invoke(this);
+            ApplyDefaultHighlight(EventType.Up);
+        }
+
+        protected virtual void OnClickEvent(ClickType click) => callbacks.OnClick?.Invoke(this, click);
+
+        protected virtual void OnHoverStartEvent() => callbacks.OnHoverStart?.Invoke(this);
+
+        protected virtual void OnHoverEndEvent() => callbacks.OnHoverEnd?.Invoke(this);
 
         #endregion
 
-        #region API
+        #region API — Data
 
         public virtual IGeneralDataContainer GetItemData() => slotItemData;
 
@@ -103,7 +142,11 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         public virtual void SetItem(SlotItemData newItemData)
         {
-            if (newItemData == null) { ClearSlot(); return; }
+            if (newItemData == null)
+            {
+                ClearSlot();
+                return;
+            }
 
             slotItemData = newItemData;
             if (slotItemUI == null) SpawnSlotItemUI();
@@ -112,13 +155,55 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         public virtual void ClearSlot()
         {
-            slotItemUI?.Detach();
-            slotItemUI = null;
             slotItemData = null;
+            ResetSlotItemVisual();
+        }
+
+        #endregion
+
+        #region API — Highlight
+
+        public void SetHighlightColor(Color color) => GetActiveView()?.SetHighlightColor(color);
+
+        public void UnsetHighlightColor() => GetActiveView()?.UnsetHighlightColor();
+
+        public void SetHighlightRatio(float ratio) => GetActiveView()?.SetHighlightRatio(ratio);
+
+        #endregion
+
+        #region API — Visual
+
+        public void SetItemBackgroundVisibility(bool isVisible) =>
+            GetActiveView()?.SetBackgroundVisibility(isVisible);
+
+        public void RefreshHover() => OnEnterEvent();
+
+        #endregion
+
+        #region Internals
+
+        protected virtual SlotItemUI GetActiveView() => slotItemUI;
+
+        private void ApplyDefaultHighlight(EventType type)
+        {
+            if (!callbacks.UseDefaultHighlight) return;
+
+            var view = GetActiveView();
+            if (view == null || view.HasCustomHighlight()) return;
+
+            view.SetHighlightRatio(pointerEventLightenAmounts[type] * DefaultHighlightStrength);
+        }
+
+        private void ResetSlotItemVisual()
+        {
+            slotItemUI?.SetItemData(null);
+            slotItemUI?.SetNumberVisible(false);
         }
 
         private void SpawnSlotItemUI()
         {
+            if (slotItemUI != null) return;
+
             if (slotItemPrefab == null)
                 slotItemPrefab = PrefabLoader.Instance.LoadAssetSync<VisualTreeAsset>("SlotItem");
 
@@ -128,7 +213,9 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
                 return;
             }
 
+            var style = SlotStyle;
             slotItemUI = new SlotItemUI(slotItemPrefab.CloneTree());
+            slotItemUI.SetSize(style.slotSize, style.slotSize);
             slotItemUI.AttachTo(root);
         }
 

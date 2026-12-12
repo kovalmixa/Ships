@@ -1,6 +1,9 @@
 using Assets.Common.Interfaces;
+using Assets.Global;
+using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using Assets.Resources_moved.UI.UIToolkit;
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -9,12 +12,17 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
     public class SlotItemUI : VisualElement
     {
         private readonly VisualElement _root;
+        private readonly VisualElement _backgroundPanel;
+        private readonly VisualElement _highlightPanel;
         private readonly Image _iconImage;
-        private readonly Image _subImage;
+        private readonly Image _subImagePanel;
         private readonly Label _numberLabel;
+        private readonly Label _sizeLabel;
 
+        private List<Texture2D> _subImages = new();
         private IGeneralDataContainer _itemData;
         private int _number;
+        private bool _hasCustomHighlight;
 
         public VisualElement Root { get => _root; private set { } }
 
@@ -25,12 +33,16 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
             VisualElementHandler.SetPickingModeRecursive(_root, PickingMode.Ignore);
             _root.style.position = Position.Absolute;
 
+            _backgroundPanel = _root.Q<VisualElement>("BackgroundPanel");
+            _highlightPanel = _root.Q<VisualElement>("HighlightPanel");
             _iconImage = _root.Q<Image>("IconImage");
-            _subImage = _root.Q<Image>("SubImage");
+            _subImagePanel = _root.Q<Image>("SubImagePanel");
             _numberLabel = _root.Q<Label>("NumberLabel");
+            _sizeLabel = _root.Q<Label>("SizeLabel");
 
             if (_iconImage == null) Debug.LogWarning("IconImage not found in SlotItem!");
             if (_numberLabel == null) Debug.LogWarning("NumberLabel not found in SlotItem!");
+            if (_highlightPanel == null) Debug.LogWarning("HighlightPanel not found in SlotItem!");
         }
 
         #region Item data
@@ -40,8 +52,18 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         public void SetItemData(IGeneralDataContainer data)
         {
             _itemData = data;
-            if (_iconImage == null) return;
-            _iconImage.image = data?.General.icon;
+            var invData = _itemData as IInventorySlotData;
+
+            _backgroundPanel.visible = data != null;
+            if (invData != null)
+            {
+                var color = ItemRarityHandler.GetColor(invData.Rarity);
+                //var color = ItemRarityHandler.GetColor(ItemRarityHandler.GetRarity(invData));
+                color.a = 0.5f;
+                _backgroundPanel.style.backgroundColor = color;
+            }
+
+            if (_iconImage != null) _iconImage.image = data?.General.icon;
         }
 
         #endregion
@@ -68,13 +90,38 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         #endregion
 
-        #region Sub image
+        #region Images / highlight
 
-        public Texture2D GetSubImage() => _subImage?.image as Texture2D;
+        public void SetBackgroundVisibility(bool isVisible) => _backgroundPanel.visible = isVisible;
+
+        public void SetHighlightColor(Color color)
+        {
+            if (_highlightPanel == null) return;
+            _hasCustomHighlight = true;
+            _highlightPanel.style.backgroundColor = color;
+        }
+
+        public void UnsetHighlightColor()
+        {
+            if (_highlightPanel == null) return;
+            _hasCustomHighlight = false;
+            _highlightPanel.style.backgroundColor = Color.clear;
+        }
+
+        public bool HasCustomHighlight() => _hasCustomHighlight;
+
+        public void SetHighlightRatio(float ratio)
+        {
+            if (_highlightPanel == null) return;
+            var color = _highlightPanel.resolvedStyle.backgroundColor;
+            color.a = Mathf.Clamp01(ratio);
+            _highlightPanel.style.backgroundColor = color;
+        }
 
         public void SetSubImage(Texture2D texture)
         {
-            if (_subImage != null) _subImage.image = texture;
+            if (texture == null || _subImagePanel == null) return;
+            _subImages.Add(texture);
         }
 
         #endregion

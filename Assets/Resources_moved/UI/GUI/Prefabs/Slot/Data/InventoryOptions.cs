@@ -8,7 +8,7 @@ namespace Assets.Resources_moved.Common.ContainerComponents
     [Serializable]
     public struct InventoryOptions
     {
-        [field: SerializeField] public Vector2 SlotSize { get; private set; }
+        [field: SerializeField] public Vector2Int SlotSize { get; private set; }
         [field: SerializeField] public StackSize StackSize { get; private set; }
 
         public int MaxStackSize => Mathf.Max(1, (int)StackSize);

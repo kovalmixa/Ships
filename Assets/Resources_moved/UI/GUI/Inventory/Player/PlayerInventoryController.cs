@@ -9,9 +9,9 @@ namespace Assets.Resources_moved.UI.GUI.Inventory.Player
 {
     public class PlayerInventoryController : SingletonMonoBehaviour<PlayerInventoryController>
     {
-        private Dictionary<Vector2, InventoryItemData> _inventoryItems = new();
+        private Dictionary<Vector2Int, InventoryItemData> _inventoryItems = new();
 
-        public Dictionary<Vector2, InventoryItemData> InventoryItems => _inventoryItems;
+        public Dictionary<Vector2Int, InventoryItemData> InventoryItems => _inventoryItems;
 
         private PlayerInventoryUI _playerInventoryUI;
 
@@ -46,12 +46,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory.Player
         private InventoryItemData BuildInventorySlot(IInventorySlotData isd, int quantity)
         {
             if (isd == null) return null;
-            return new InventoryItemData(
-                isd.General,
-                isd.InventoryOptions,
-                isd.Mods,
-                quantity
-            );
+            return new InventoryItemData(isd.General, isd.InventoryOptions, isd.Mods, isd.Rarity, quantity);
         }
 
         #endregion
