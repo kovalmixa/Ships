@@ -1,6 +1,7 @@
 ﻿using Assets.Resources_moved.UI.GUI.Prefabs.Slot;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using Assets.Resources_moved.UI.UIToolkit;
+using Entity.Controllers;
 using System;
 using System.Collections.Generic;
 using System.Linq;

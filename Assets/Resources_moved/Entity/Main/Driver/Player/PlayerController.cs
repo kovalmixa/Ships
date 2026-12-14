@@ -71,7 +71,7 @@ namespace Entity.Controllers
         public void UpdateControl()
         {
             if (!_entityController) return;
-            Vector2 worldPos = CameraController.CursorPosition;
+            Vector2 worldPos = CameraController.CursorWorldPosition;
             CameraControl();
 
             if (_isInputBlocked)

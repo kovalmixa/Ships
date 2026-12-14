@@ -5,6 +5,7 @@ using Assets.Global.FileGlobal;
 using Assets.Resources_moved.UI.Cursor;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 
 namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
@@ -19,6 +20,8 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
     }
 
     public enum EventType { Enter, Leave, Down, Up }
+
+    public enum SlotCallbackMode { Default, NoOp, Clear }
 
     public struct SlotCallbacks
     {
@@ -37,6 +40,40 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
             get => !_disableDefaultHighlight;
             set => _disableDefaultHighlight = !value;
         }
+
+        public SlotCallbackMode CallbackMode
+        {
+            set => ApplyMode(value);
+        }
+
+        public void ApplyMode(SlotCallbackMode mode)
+        {
+            switch (mode)
+            {
+                case SlotCallbackMode.Default:
+                    break;
+
+                case SlotCallbackMode.NoOp:
+                    OnClick = static (_, _) => { };
+                    OnEnter = static _ => { };
+                    OnLeave = static _ => { };
+                    OnDown = static _ => { };
+                    OnUp = static _ => { };
+                    OnHoverStart = static _ => { };
+                    OnHoverEnd = static _ => { };
+                    break;
+
+                case SlotCallbackMode.Clear:
+                    OnClick = null;
+                    OnEnter = null;
+                    OnLeave = null;
+                    OnDown = null;
+                    OnUp = null;
+                    OnHoverStart = null;
+                    OnHoverEnd = null;
+                    break;
+            }
+        }
     }
 
     public class SlotUI
@@ -50,7 +87,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         protected Dictionary<EventType, float> pointerEventLightenAmounts = new();
         protected SlotCallbacks callbacks;
 
-        private SlotInteractionManipulator _interaction;
+        private VeInteractionManipulator _interaction;
 
         public readonly VisualElement root;
 
@@ -75,7 +112,7 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
 
         private void SetupInteraction()
         {
-            _interaction = new SlotInteractionManipulator();
+            _interaction = new VeInteractionManipulator();
             _interaction.Entered += OnEnterEvent;
             _interaction.Left += OnLeaveEvent;
             _interaction.Pressed += _ => OnDownEvent();

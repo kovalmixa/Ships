@@ -28,7 +28,7 @@ namespace Entity.Controllers
         [SerializeField] private Camera _camera;
         [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera _virtualCamera;
   
-        public Vector2 CursorPosition
+        public Vector2 CursorWorldPosition
         {
             get
             {

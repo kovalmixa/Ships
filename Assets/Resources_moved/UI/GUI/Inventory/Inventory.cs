@@ -41,11 +41,15 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         [SerializeField] private int _gridHeight = 4;
         [SerializeField] protected VisualTreeAsset slotPrefab;
         [SerializeField] protected VisualTreeAsset slotItemPrefab;
-        private PaddingVector _slotPadding;
+
         private VisualElement _containersVe;
         private VisualElement _slotsContainer;
         private VisualElement _itemsContainer;
         private Label _inventoryLabel;
+        private VeInteractionManipulator _interactionManipulator;
+        private InventorySlotUI _lastHoveredSlot;
+        private bool _isPointerInsideInventory;
+        private Vector2 _lastPointerPanelPos;
 
         protected Dictionary<Vector2Int, InventorySlotUI> slots = new();
 
@@ -76,13 +80,41 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                     _containersVe.Add(_itemsContainer);
                 }
 
+                SetupInventoryManipulator();
                 await BuildInventoryAsync(_gridWidth, _gridHeight);
             }
         }
 
+        private void SetupInventoryManipulator()
+        {
+            if (_containersVe == null) return;
+
+            if (_interactionManipulator != null)
+            {
+                _interactionManipulator.Entered -= OnInventoryEntered;
+                _interactionManipulator.Left -= OnInventoryLeft;
+                _interactionManipulator.Clicked -= OnInventoryClicked;
+                _containersVe.RemoveManipulator(_interactionManipulator);
+            }
+
+            _interactionManipulator = new VeInteractionManipulator();
+            _interactionManipulator.Entered += OnInventoryEntered;
+            _interactionManipulator.Left += OnInventoryLeft;
+            _interactionManipulator.Clicked += OnInventoryClicked;
+
+            _containersVe.AddManipulator(_interactionManipulator);
+            _containersVe.RegisterCallback<PointerMoveEvent>(OnInventoryPointerMove, TrickleDown.TrickleDown);
+            _containersVe.RegisterCallback<PointerDownEvent>(OnInventoryPointerDown, TrickleDown.TrickleDown);
+            _containersVe.RegisterCallback<PointerUpEvent>(OnInventoryPointerUp, TrickleDown.TrickleDown);
+        }
+
         public async UniTask BuildInventoryAsync(int columns, int rows, CancellationToken cancellationToken = default)
         {
+            _gridWidth = columns;
+            _gridHeight = rows;
+
             slots.Clear();
+            _lastHoveredSlot = null;
             _slotsContainer.Clear();
             _itemsContainer.Clear();
 
@@ -110,27 +142,110 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 var slotElement = slotVe.Q<VisualElement>("SlotRoot") ?? slotVe.Q<VisualElement>();
                 var gridPos = new Vector2Int(x, y);
 
-                SlotCallbacks callbacks = new SlotCallbacks()
-                {
-                    OnEnter = OnSlotEnter,
-                    OnClick = OnSlotClick,
-                    UseDefaultHighlight = false
-                };
-                
+                SlotCallbacks callbacks = new SlotCallbacks();
+                callbacks.ApplyMode(SlotCallbackMode.NoOp);
+
                 var slot = new InventorySlotUI(slotElement, callbacks, gridPos);
                 slots.Add(gridPos, slot);
             }
-
-            await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
-
-            var slotPaddingX = slotContainerWidth / columns - totalSlotWidth;
-            var slotPaddingY = slotContainerHeight / rows - totalSlotWidth;
-
-            _slotPadding = new PaddingVector(slotPaddingX, 0, slotPaddingY, 0);
-            _slotPadding += new PaddingVector(_slotsContainer) + new MarginVector(_slotsContainer);
+            await VisualElementHandler.WaitForLayoutAsync(_slotsContainer, cancellationToken);
         }
 
-        #region Mouse events
+        #region Mouse events & Pointer -> Slot mapping
+
+        private void OnInventoryPointerMove(PointerMoveEvent evt)
+        {
+            _lastPointerPanelPos = evt.position;
+            if (!_isPointerInsideInventory) return;
+
+            var slot = GetSlotAtPointerPosition(_lastPointerPanelPos);
+            UpdateHoveredSlot(slot);
+        }
+
+        private void OnInventoryPointerDown(PointerDownEvent evt)
+        {
+            _lastPointerPanelPos = evt.position;
+        }
+
+        private void OnInventoryPointerUp(PointerUpEvent evt)
+        {
+            _lastPointerPanelPos = evt.position;
+        }
+
+        private InventorySlotUI GetSlotAtPointerPosition(Vector2 panelPos)
+        {
+            if (_slotsContainer == null || slots.Count == 0) return null;
+
+            foreach (var pair in slots)
+            {
+                var slot = pair.Value;
+                var ve = slot.root;
+                if (ve == null) continue;
+
+                Rect bounds = ve.worldBound;
+                if (bounds.width > 0f && bounds.height > 0f && bounds.Contains(panelPos))
+                    return slot;
+            }
+
+            Rect containerBounds = _slotsContainer.worldBound;
+            if (containerBounds.width <= 0f || containerBounds.height <= 0f)
+                return null;
+
+            var style = InventorySlotUI.SlotStyle;
+            float cellStep = style.TotalSlotWidth + style.slotMargin;
+            if (cellStep <= 0.001f) return null;
+
+            var containerPadding = new PaddingVector(_slotsContainer);
+            float localX = panelPos.x - (containerBounds.xMin + containerPadding.Left);
+            float localY = panelPos.y - (containerBounds.yMin + containerPadding.Top);
+
+            if (localX < 0f || localY < 0f) return null;
+
+            int x = Mathf.Clamp(Mathf.FloorToInt(localX / cellStep), 0, _gridWidth - 1);
+            int y = Mathf.Clamp(Mathf.FloorToInt(localY / cellStep), 0, _gridHeight - 1);
+
+            return slots.TryGetValue(new Vector2Int(x, y), out var gridSlot) ? gridSlot : null;
+        }
+
+        private void OnInventoryEntered()
+        {
+            _isPointerInsideInventory = true;
+            var slot = GetSlotAtPointerPosition(_lastPointerPanelPos);
+            UpdateHoveredSlot(slot);
+        }
+
+        private void OnInventoryLeft()
+        {
+            _isPointerInsideInventory = false;
+
+            if (_lastHoveredSlot != null)
+            {
+                var prevSlot = _lastHoveredSlot;
+                _lastHoveredSlot = null;
+                OnSlotLeave(prevSlot);
+            }
+            else ClearSlotsSelectionColors();
+        }
+
+        private void OnInventoryClicked(ClickType clickType)
+        {
+            var slot = GetSlotAtPointerPosition(_lastPointerPanelPos);
+            if (slot == null) return;
+
+            _lastHoveredSlot = slot;
+            OnSlotClick(slot, clickType);
+        }
+
+        private void UpdateHoveredSlot(InventorySlotUI newSlot)
+        {
+            if (newSlot == _lastHoveredSlot) return;
+
+            var prevSlot = _lastHoveredSlot;
+            _lastHoveredSlot = newSlot;
+
+            if (prevSlot != null) OnSlotLeave(prevSlot);
+            if (newSlot != null) OnSlotEnter(newSlot);
+        }
 
         protected virtual void ClearSlotsSelectionColors()
         {
@@ -158,7 +273,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             foreach (var slotId in slotIdsInSector)
                 if (!slots[slotId].IsFree) itemSlotIdsInSector.Add(slotId);
 
-            var selectionColor = CursorController.Instance.CarriedInvItem == null ? Color.white 
+            var selectionColor = CursorController.Instance.CarriedInvItem == null ? Color.white
                 : itemSlotIdsInSector.Count == 0 ? Color.green
                 : itemSlotIdsInSector.Count == 1 ? Color.blue : Color.red;
 
@@ -169,6 +284,17 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 slot.SetHighlightColor(selectionColor);
                 slot.SetHighlightRatio(0.3f);
             }
+        }
+
+        protected virtual void OnSlotLeave(SlotUI targetSlot)
+        {
+            if (_containersVe == null) return;
+
+            Rect containerBounds = _containersVe.worldBound;
+            bool exitedBottom = _lastPointerPanelPos.y > containerBounds.yMax;
+            bool insideHorizontal = _lastPointerPanelPos.x >= containerBounds.xMin && _lastPointerPanelPos.x <= containerBounds.xMax;
+
+            if (exitedBottom && insideHorizontal) ClearSlotsSelectionColors();
         }
 
         #region On click
@@ -192,41 +318,53 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         protected virtual void OnForeignSlotsClick(InventoryItemData cursorItem, IEnumerable<Vector2Int> foreignItemSlotIds)
         {
-            bool canPlaceChange = false;
-            Vector2Int placeableSlotId = -Vector2Int.one;
             var cis = cursorItem.InventoryOptions.SlotSize;
 
+            HashSet<InventorySlotUI> foreignHosts = new();
             foreach (var id in foreignItemSlotIds)
             {
-                if (!slots.TryGetValue(id, out var slot)) continue;
-                var invItemData = slot.GetItemData() as InventoryItemData;
-                if (invItemData == null) continue;
-
-                var sis = invItemData.InventoryOptions.SlotSize;
-                if (sis.x >= cis.x && sis.y >= cis.y)
-                {
-                    if (placeableSlotId == -Vector2Int.one)
-                    {
-                        placeableSlotId = id;
-                        canPlaceChange = true;
-                    }
-                    else
-                    {
-                        canPlaceChange = false;
-                    }
-                }
+                if (!slots.TryGetValue(id, out var slot) || slot.IsFree) continue;
+                var host = slot.GetHostSlot() ?? slot;
+                foreignHosts.Add(host);
             }
 
-            if (!canPlaceChange)
+            if (foreignHosts.Count != 1)
             {
                 // reaction on error to place
                 return;
             }
 
-            var tmpItemData = slots[placeableSlotId].GetItemData() as InventoryItemData;
-            TryRemoveInventoryItemWithPosition(placeableSlotId);
-            TryPlace(placeableSlotId, cursorItem);
-            CursorController.Instance.CarriedInvItem = tmpItemData;
+            var targetHost = foreignHosts.First();
+            var foreignItemData = targetHost.GetItemData() as InventoryItemData;
+            if (foreignItemData == null) return;
+
+            Vector2Int swapPos = Vector2Int.RoundToInt(targetHost.GridPosition);
+
+            HashSet<Vector2Int> freedByTarget = new() { swapPos };
+            foreach (var pair in slots)
+            {
+                if (pair.Value.IsSubSlot && pair.Value.GetHostSlot() == targetHost)
+                    freedByTarget.Add(pair.Key);
+            }
+
+            for (int y = 0; y < cis.y; y++)
+            {
+                for (int x = 0; x < cis.x; x++)
+                {
+                    var checkPos = new Vector2Int(swapPos.x + x, swapPos.y + y);
+                    if (!slots.TryGetValue(checkPos, out var cell)) return;
+                    if (!cell.IsFree && !freedByTarget.Contains(checkPos)) return;
+                }
+            }
+
+            TryRemoveInventoryItemWithPosition(swapPos);
+            if (!TryPlace(swapPos, cursorItem))
+            {
+                TryPlace(swapPos, foreignItemData);
+                return;
+            }
+
+            CursorController.Instance.CarriedInvItem = foreignItemData;
         }
 
         protected virtual void OnSlotClick(SlotUI targetSlot, ClickType clickType)
@@ -264,9 +402,10 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 invTargetSlot.SetQuantity(slotItemQuantity - takeQuantity);
                 if (invTargetSlot.GetQuantity() <= 0)
                     TryRemoveInventoryItemWithPosition(targetSlotId);
+                OnSlotEnter(targetSlot);
                 return;
             }
-
+            var lastIvOptions = cursorItem.InventoryOptions;
             var ctsd = new CursorTargetSlotData(cursorItem, targetSlot);
             List<Vector2Int> itemSlotsIdsInSector = new();
             for (int y = 0; y < ctsd.cursorItemSize.y; y++)
@@ -284,10 +423,8 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             {
                 var slot = slots[id];
                 var inventoryItem = slot.GetItemData() as InventoryItemData;
-                if (inventoryItem != null && inventoryItem.CanStackWith(cursorItem))
-                    stackableSlot = slot;
-                else
-                    foreignItemSlotIds.Add(id);
+                if (inventoryItem != null && inventoryItem.CanStackWith(cursorItem)) stackableSlot = slot;
+                else foreignItemSlotIds.Add(id);
             }
 
             int addQuantity = GetAddQuantity(cursorItem, clickType);
@@ -299,7 +436,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 {
                     var addedItem = new InventoryItemData(cursorItem);
                     addedItem.SetQuantity(addQuantity);
-                    if (!TryPlace(ctsd.targetSlotPos, addedItem)) return;
+                    if (!TryPlace(ctsd.cornerSlotPos, addedItem)) return;
                     cursorItem.RemoveQuantity(addQuantity);
                 }
             }
@@ -310,7 +447,17 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 cursorItem.SetQuantity(residualQuantity);
             }
 
-            if (cursorItem.Quantity <= 0) CursorController.Instance.CarriedInvItem = null;
+            if (cursorItem.Quantity <= 0)
+            {
+                CursorController.Instance.CarriedInvItem = null;
+                ClearSlotsSelectionColors();
+            }
+            else
+            {
+                var curInvOptions = CursorController.Instance.CarriedInvItem.InventoryOptions;
+                if (lastIvOptions != curInvOptions) OnSlotEnter(targetSlot);
+            }
+
         }
 
         #endregion
@@ -420,16 +567,31 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         private SlotItemUI CreateItemView(Vector2Int start, int cols, int rows)
         {
-            var style = InventorySlotUI.SlotStyle;
-
-            float total = style.TotalSlotWidth;
-            float margin = style.slotMargin;
             var view = new SlotItemUI(slotItemPrefab.CloneTree());
 
-            float posX = (start.x * total) + _slotPadding.Left;
-            float posY = (start.y * total) + _slotPadding.Top;
+            if (!slots.TryGetValue(start, out var startSlot) || startSlot.root == null || _itemsContainer == null)
+                return view;
+
+            Vector2 startSlotPanelPos = startSlot.root.worldBound.position;
+            Vector2 itemsContainerPanelPos = _itemsContainer.worldBound.position;
+
+            float scaleX = _itemsContainer.worldTransform.m00;
+            float scaleY = _itemsContainer.worldTransform.m11;
+            if (Mathf.Approximately(scaleX, 0f)) scaleX = 1f;
+            if (Mathf.Approximately(scaleY, 0f)) scaleY = 1f;
+
+            float posX = (startSlotPanelPos.x - itemsContainerPanelPos.x) / scaleX;
+            float posY = (startSlotPanelPos.y - itemsContainerPanelPos.y) / scaleY;
             view.SetPosition(posX, posY);
-            view.SetSize(cols * total - margin * 2, rows * total - margin * 2);
+
+            var endPos = new Vector2Int(start.x + cols - 1, start.y + rows - 1);
+            if (slots.TryGetValue(endPos, out var endSlot) && endSlot.root != null)
+            {
+                float width = ((endSlot.root.worldBound.xMax - startSlotPanelPos.x)) / scaleX;
+                float height = ((endSlot.root.worldBound.yMax - startSlotPanelPos.y)) / scaleY;
+                view.SetSize(Mathf.Max(0f, width), Mathf.Max(0f, height));
+            }
+
             return view;
         }
 

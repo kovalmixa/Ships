@@ -265,7 +265,7 @@ namespace Assets.Entity.Common
             var cameraController = CameraController.Instance;
             if (cameraController == null || cameraController.Camera == null) return;
 
-            Vector2 mouseWorldPos = cameraController.Camera.ScreenToWorldPoint(Input.mousePosition);
+            Vector2 mouseWorldPos = cameraController.Camera.ScreenToWorldPoint(cameraController.CursorWorldPosition);
             bool isInside = partCollider.OverlapPoint(mouseWorldPos);
 
             if (isInside && !_isMouseHovered)

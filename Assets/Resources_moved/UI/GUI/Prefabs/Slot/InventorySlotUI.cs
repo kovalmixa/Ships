@@ -116,7 +116,6 @@ public class InventorySlotUI : SlotUI
     {
         var host = ResolveHost();
         if (host != this) { host.ClearSlot(); return; }
-
         if (Item != null) Item.OnQuantityChanged -= RefreshCounter;
 
         foreach (var sub in _subSlots)

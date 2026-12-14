@@ -9,7 +9,7 @@ namespace Assets.Resources_moved.UI.Cursor
         public const float hoverDelay = 0.5f;
     }
 
-    public class SlotInteractionManipulator : PointerManipulator
+    public class VeInteractionManipulator : PointerManipulator
     {
         public event Action Entered;
         public event Action Left;
@@ -30,7 +30,7 @@ namespace Assets.Resources_moved.UI.Cursor
         private int _button = -1;
         private bool _longFired;
 
-        public SlotInteractionManipulator(float longClickDelay = ClickRules.longClickDelay,
+        public VeInteractionManipulator(float longClickDelay = ClickRules.longClickDelay,
             float hoverDelay = ClickRules.hoverDelay)
         {
             _longClickMs = (long)(longClickDelay * 1000f);
