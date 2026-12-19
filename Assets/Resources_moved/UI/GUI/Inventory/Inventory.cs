@@ -144,7 +144,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
                 SlotCallbacks callbacks = new SlotCallbacks();
                 callbacks.ApplyMode(SlotCallbackMode.NoOp);
-
+                
                 var slot = new InventorySlotUI(slotElement, callbacks, gridPos);
                 slots.Add(gridPos, slot);
             }
