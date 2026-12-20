@@ -69,8 +69,6 @@ namespace EntityMarkers.Spawner
 
         #region Editor Methods (Safe for Build)
 
-        // Оставляем сигнатуру публичных методов открытой для компилятора,
-        // но вырезаем логику внутри для билда игрока.
         public void ClearPreview()
         {
 #if UNITY_EDITOR
