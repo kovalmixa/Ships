@@ -5,7 +5,6 @@ using Assets.Global.FileGlobal;
 using Assets.Resources_moved.UI.Cursor;
 using Assets.Resources_moved.UI.GUI.Prefabs.Slot.Data;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 
 namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
@@ -241,19 +240,59 @@ namespace Assets.Resources_moved.UI.GUI.Prefabs.Slot
         {
             if (slotItemUI != null) return;
 
-            if (slotItemPrefab == null)
-                slotItemPrefab = PrefabLoader.Instance.LoadAssetSync<VisualTreeAsset>("SlotItem");
-
+            if (slotItemPrefab == null) slotItemPrefab = PrefabLoader.Instance.LoadAssetSync<VisualTreeAsset>("SlotItem");
             if (slotItemPrefab == null)
             {
                 Debug.LogWarning("Unable to find slot item prefab");
                 return;
             }
 
-            var style = SlotStyle;
             slotItemUI = new SlotItemUI(slotItemPrefab.CloneTree());
-            slotItemUI.SetSize(style.slotSize, style.slotSize);
             slotItemUI.AttachTo(root);
+
+            ApplyResolvedSize();
+
+            if (root == null) return;
+
+            EventCallback<GeometryChangedEvent> onGeometryChanged = null;
+            onGeometryChanged = _ => ApplyResolvedSize();
+
+            root.UnregisterCallback(onGeometryChanged);
+            root.RegisterCallback(onGeometryChanged);
+
+            void ApplyResolvedSize()
+            {
+                if (slotItemUI == null) return;
+                if (TryGetResolvedSize(out float width, out float height)) slotItemUI.SetSize(width, height);
+                else slotItemUI.SetSize(SlotStyle.slotSize, SlotStyle.slotSize);
+            }
+
+            bool TryGetResolvedSize(out float width, out float height)
+            {
+                width = 0f;
+                height = 0f;
+
+                VisualElement target = backgroundImage ?? root;
+                if (target == null) return false;
+
+                var resolved = target.resolvedStyle;
+                float w = resolved.width;
+                float h = resolved.height;
+
+                if (float.IsNaN(w) || float.IsNaN(h) || w <= 0.5f || h <= 0.5f)
+                {
+                    Rect rect = target.worldBound;
+                    w = rect.width;
+                    h = rect.height;
+                }
+
+                if (float.IsNaN(w) || float.IsNaN(h) || w <= 0.5f || h <= 0.5f)
+                    return false;
+
+                width = w;
+                height = h;
+                return true;
+            }
         }
 
         #endregion

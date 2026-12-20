@@ -42,8 +42,8 @@ public class GUIHandler : SingletonMonoBehaviour<GUIHandler>
     private void Update()
     {
         if (!IsInputBlocked)
-            foreach (var kpv in _keyCommands)
-                if (Input.GetKeyDown(kpv.Key)) kpv.Value?.Invoke();
+            foreach (var kvp in _keyCommands)
+                if (Input.GetKeyDown(kvp.Key)) kvp.Value?.Invoke();
     }
 
     #endregion

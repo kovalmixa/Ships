@@ -83,7 +83,7 @@ namespace Assets.Global.SceneHandlers.GameSession
         {
             if (PlayerInventoryController.Instance != null)
             {
-                PlayerInventoryController.Instance.InitInventoryData(sessionData.inventoryItems).Forget();
+                PlayerInventoryController.Instance.SetupInventoryData(sessionData.inventoryItems).Forget();
             }
             else
             {

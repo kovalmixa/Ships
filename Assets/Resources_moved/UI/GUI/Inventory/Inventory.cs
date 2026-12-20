@@ -52,6 +52,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         private Vector2 _lastPointerPanelPos;
 
         protected Dictionary<Vector2Int, InventorySlotUI> slots = new();
+        public event Action StateChanged;
 
         #region Setup
 
@@ -162,15 +163,9 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             UpdateHoveredSlot(slot);
         }
 
-        private void OnInventoryPointerDown(PointerDownEvent evt)
-        {
-            _lastPointerPanelPos = evt.position;
-        }
+        private void OnInventoryPointerDown(PointerDownEvent evt) => _lastPointerPanelPos = evt.position;
 
-        private void OnInventoryPointerUp(PointerUpEvent evt)
-        {
-            _lastPointerPanelPos = evt.position;
-        }
+        private void OnInventoryPointerUp(PointerUpEvent evt) => _lastPointerPanelPos = evt.position;
 
         private InventorySlotUI GetSlotAtPointerPosition(Vector2 panelPos)
         {
@@ -217,14 +212,8 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         private void OnInventoryLeft()
         {
             _isPointerInsideInventory = false;
-
-            if (_lastHoveredSlot != null)
-            {
-                var prevSlot = _lastHoveredSlot;
-                _lastHoveredSlot = null;
-                OnSlotLeave(prevSlot);
-            }
-            else ClearSlotsSelectionColors();
+            _lastHoveredSlot = null;
+            ClearSlotsSelectionColors();
         }
 
         private void OnInventoryClicked(ClickType clickType)
@@ -273,7 +262,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             foreach (var slotId in slotIdsInSector)
                 if (!slots[slotId].IsFree) itemSlotIdsInSector.Add(slotId);
 
-            var selectionColor = CursorController.Instance.CarriedInvItem == null ? Color.white
+            var selectionColor = cursorItem == null ? Color.white
                 : itemSlotIdsInSector.Count == 0 ? Color.green
                 : itemSlotIdsInSector.Count == 1 ? Color.blue : Color.red;
 
@@ -288,16 +277,12 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         protected virtual void OnSlotLeave(SlotUI targetSlot)
         {
-            if (_containersVe == null) return;
-
-            Rect containerBounds = _containersVe.worldBound;
-            bool exitedBottom = _lastPointerPanelPos.y > containerBounds.yMax;
-            bool insideHorizontal = _lastPointerPanelPos.x >= containerBounds.xMin && _lastPointerPanelPos.x <= containerBounds.xMax;
-
-            if (exitedBottom && insideHorizontal) ClearSlotsSelectionColors();
+            ClearSlotsSelectionColors();
         }
 
         #region On click
+
+        protected void NotifyStateChanged() => StateChanged?.Invoke();
 
         protected virtual int GetAddQuantity(InventoryItemData cursorItem, ClickType clickType)
         {
@@ -365,6 +350,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
             }
 
             CursorController.Instance.CarriedInvItem = foreignItemData;
+            NotifyStateChanged();
         }
 
         protected virtual void OnSlotClick(SlotUI targetSlot, ClickType clickType)
@@ -403,6 +389,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 if (invTargetSlot.GetQuantity() <= 0)
                     TryRemoveInventoryItemWithPosition(targetSlotId);
                 OnSlotEnter(targetSlot);
+                NotifyStateChanged();
                 return;
             }
             var lastIvOptions = cursorItem.InventoryOptions;
@@ -457,7 +444,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
                 var curInvOptions = CursorController.Instance.CarriedInvItem.InventoryOptions;
                 if (lastIvOptions != curInvOptions) OnSlotEnter(targetSlot);
             }
-
+            NotifyStateChanged();
         }
 
         #endregion
@@ -467,10 +454,11 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
         public void SetupInventoryItems(Dictionary<Vector2Int, InventoryItemData> itemsDict)
         {
             RemoveAllItems();
-            foreach (var kpv in itemsDict)
+            foreach (var kvp in itemsDict)
             {
-                if (!TryAddInventoryItem(kpv.Key, kpv.Value))
-                    Debug.LogWarning($"Unable to add item: {kpv.Value.General.nameId} at Position: {kpv.Key}");
+                Debug.Log($"Adding itme to inv: {kvp.Value.General.nameId}");
+                if (!TryAddInventoryItem(kvp.Key, kvp.Value))
+                    Debug.LogWarning($"Unable to add item: {kvp.Value.General.nameId} at Position: {kvp.Key}");
             }
         }
 
@@ -480,7 +468,7 @@ namespace Assets.Resources_moved.UI.GUI.Inventory
 
         public void SetName(string name) => _inventoryLabel.text = name;
 
-        public Dictionary<Vector2Int, InventoryItemData> GetInventoryItemsData()
+        public Dictionary<Vector2Int, InventoryItemData> GetInventoryItemDatas()
         {
             Dictionary<Vector2Int, InventoryItemData> items = new();
             foreach (var slot in slots)

@@ -265,7 +265,7 @@ namespace Assets.Entity.Common
             var cameraController = CameraController.Instance;
             if (cameraController == null || cameraController.Camera == null) return;
 
-            Vector2 mouseWorldPos = cameraController.Camera.ScreenToWorldPoint(cameraController.CursorWorldPosition);
+            Vector2 mouseWorldPos = cameraController.CursorWorldPosition;
             bool isInside = partCollider.OverlapPoint(mouseWorldPos);
 
             if (isInside && !_isMouseHovered)
@@ -286,7 +286,7 @@ namespace Assets.Entity.Common
         {
             if (sprites == null || sprites.Length == 0) return;
 
-            Color softYellow = new Color(1f, 0.98f, 0.8f);
+            Color softYellow = new Color(0.9f, 0.9f, 0.7f);
             Color targetColor = isHighlighted ? softYellow : Color.white;
             foreach (var sprite in sprites) if (sprite != null) sprite.color = targetColor;
         }
